@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Aggiungi una zona",
+        "description": "La zona parte in anteprima. Crono non invierà comandi finché non attivi il controllo nelle opzioni.",
+        "data": {
+          "entity_id": "Termostato",
+          "name": "Nome della zona"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Questo termostato è già associato a una zona."
+    },
+    "error": {
+      "unsupported": "Seleziona un termostato registrato e disponibile in °C, con temperatura regolabile, riscaldamento e spegnimento."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Controllo di {zone}",
+        "description": "Verifica prima le temperature e il programma nella card. Attivando il controllo, Crono applica subito il programma e può accendere o spegnere la zona. Disattivandolo, lascia l’ultima impostazione sul termostato.",
+        "data": {
+          "control": "Attiva il controllo del termostato"
+        }
+      }
+    },
+    "error": {
+      "unsupported": "Seleziona un termostato registrato e disponibile in °C, con temperatura regolabile, riscaldamento e spegnimento.",
+      "limits": "Correggi le temperature nella card in base ai limiti del termostato."
+    }
+  },
+  "services": {
+    "set_mode": {
+      "name": "Imposta modalità",
+      "description": "Modifica la modalità di una zona attiva.",
+      "fields": {
+        "climate": {
+          "name": "Termostato"
+        },
+        "mode": {
+          "name": "Modalità"
+        },
+        "duration": {
+          "name": "Durata manuale"
+        },
+        "temperature": {
+          "name": "Temperatura manuale"
+        }
+      }
+    },
+    "set_program": {
+      "name": "Imposta programma",
+      "description": "Salva una settimana o le temperature della zona.",
+      "fields": {
+        "climate": {
+          "name": "Termostato"
+        },
+        "week": {
+          "name": "Settimana da lunedì a domenica"
+        },
+        "levels": {
+          "name": "Temperature"
+        }
+      }
+    }
+  }
+}

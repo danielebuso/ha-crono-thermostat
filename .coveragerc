@@ -1,0 +1,12 @@
+[run]
+branch = True
+source = custom_components/crono_thermostat
+
+[paths]
+source =
+    custom_components/crono_thermostat
+    /config/custom_components/crono_thermostat
+
+[report]
+fail_under = 80
+show_missing = True

@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+.DS_Store
+node_modules/
+dev/.ha*/
+dev/*.local
+dist/
+.env
+.idea/
+.coverage
+.coverage.*
+htmlcov/
+.env.*

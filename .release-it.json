@@ -1,0 +1,26 @@
+{
+  "npm": false,
+  "github": false,
+  "gitlab": false,
+  "git": {
+    "requireBranch": "main",
+    "requireCleanWorkingDir": true,
+    "requireUpstream": true,
+    "commitMessage": "Release ${cronoVersion}",
+    "tagName": "${cronoVersion}",
+    "tagAnnotation": "Crono Thermostat ${cronoVersion}",
+    "tagMatch": "[0-9]*",
+    "pushArgs": ["--atomic", "--follow-tags"]
+  },
+  "plugins": {
+    "./dev/release.mjs": {}
+  },
+  "hooks": {
+    "before:bump": "npm run check",
+    "after:bump": [
+      "python3 dev/package.py --check-tag ${cronoVersion}",
+      "python3 dev/coverage_badge.py",
+      "python3 dev/package.py"
+    ]
+  }
+}

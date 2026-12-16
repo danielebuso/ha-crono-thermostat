@@ -1,0 +1,13 @@
+name: crono-dev
+services:
+  ha:
+    image: ghcr.io/home-assistant/home-assistant:2026.12.1
+    environment:
+      TZ: Europe/Rome
+      PYTHONDONTWRITEBYTECODE: "1"
+    ports:
+      - "127.0.0.1:${CRONO_PORT:-8124}:8123"
+    volumes:
+      - ${CRONO_DATA:-./.ha}:/config
+      - ./configuration.yaml:/config/configuration.yaml:ro
+      - ../custom_components/crono_thermostat:/config/custom_components/crono_thermostat:ro

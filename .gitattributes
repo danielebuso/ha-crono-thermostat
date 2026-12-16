@@ -1,0 +1,2 @@
+# The Lit bundle contains literal whitespace in regular expressions.
+custom_components/crono_thermostat/frontend/crono-thermostat-card.js -diff -text linguist-generated=true

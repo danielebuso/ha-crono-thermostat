@@ -1,0 +1,31 @@
+name: Report a problem
+description: Help reproduce a problem with a schedule, the card or a thermostat.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please remove tokens, addresses and personal details from any screenshots or log excerpts.
+        You can write in English or Italian.
+  - type: input
+    id: versions
+    attributes:
+      label: Crono Thermostat and Home Assistant Core versions
+      placeholder: "Crono 0.1.4b3, Core 2026.12.1"
+    validations:
+      required: true
+  - type: input
+    id: thermostat
+    attributes:
+      label: Which Home Assistant integration provides the thermostat?
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: What happened and what did you expect?
+      description: Include the steps, the mode and whether the zone was in Preview. For timing issues, include the local time and time zone.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional details
+      description: For card issues, include the browser or Companion App and screen size. For heating issues, include the target, room temperature and activity reported by the original thermostat.

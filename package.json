@@ -1,0 +1,33 @@
+{
+  "name": "crono-thermostat",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run bundle -- --watch",
+    "format": "prettier --write frontend/src frontend/tests dev/release.mjs tests/release.test.mjs",
+    "lint": "prettier --check frontend/src frontend/tests dev/release.mjs tests/release.test.mjs",
+    "typecheck": "tsc --project frontend/tsconfig.json --noEmit",
+    "bundle": "esbuild frontend/src/card.ts --bundle --format=esm --target=es2022 --minify --outfile=custom_components/crono_thermostat/frontend/crono-thermostat-card.js",
+    "build": "npm run typecheck && npm run bundle",
+    "test": "node --test frontend/tests/*.test.mjs tests/*.test.mjs",
+    "test:integration": "python3 dev/smoke.py",
+    "coverage": "python3 -m coverage erase && python3 -m coverage run --parallel-mode -m unittest discover -s tests && python3 dev/smoke.py --coverage && python3 -m coverage combine && python3 -m coverage report",
+    "check": "ruff check custom_components dev tests && ruff format --check custom_components dev tests && npm run lint && npm run build && git diff --exit-code -- custom_components/crono_thermostat/frontend && npm test && npm run coverage",
+    "release": "release-it",
+    "release:preview": "release-it --dry-run --no-git.push --no-git.requireUpstream"
+  },
+  "dependencies": {
+    "lit": "^3.3.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "playwright-core": "1.66.0",
+    "prettier": "3.10.3",
+    "release-it": "21.3.0",
+    "semver": "7.8.6",
+    "typescript": "~5.9.3"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  }
+}

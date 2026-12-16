@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a zone",
+        "description": "Zones start in preview. Crono sends no commands until you enable control in the integration options.",
+        "data": {
+          "entity_id": "Thermostat",
+          "name": "Zone name"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This thermostat is already assigned to a zone."
+    },
+    "error": {
+      "unsupported": "Choose an available, registered thermostat in °C that supports a single target, heat and off."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Control {zone}",
+        "description": "Review temperatures and schedule on the card first. Enabling control applies the schedule immediately and can turn heating on or off. Disabling it leaves the last setting on the thermostat.",
+        "data": {
+          "control": "Enable thermostat control"
+        }
+      }
+    },
+    "error": {
+      "unsupported": "Choose an available, registered thermostat in °C that supports a single target, heat and off.",
+      "limits": "Adjust the temperatures on the card to match the thermostat limits."
+    }
+  },
+  "services": {
+    "set_mode": {
+      "name": "Set mode",
+      "description": "Change the mode of an active zone.",
+      "fields": {
+        "climate": {
+          "name": "Thermostat"
+        },
+        "mode": {
+          "name": "Mode"
+        },
+        "duration": {
+          "name": "Manual duration"
+        },
+        "temperature": {
+          "name": "Manual temperature"
+        }
+      }
+    },
+    "set_program": {
+      "name": "Set schedule",
+      "description": "Save the weekly schedule or temperature presets for this zone.",
+      "fields": {
+        "climate": {
+          "name": "Thermostat"
+        },
+        "week": {
+          "name": "Week from Monday to Sunday"
+        },
+        "levels": {
+          "name": "Temperatures"
+        }
+      }
+    }
+  }
+}

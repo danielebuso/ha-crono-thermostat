@@ -1,0 +1,64 @@
+# Isolated test fixtures. No discovery, hardware or external integrations.
+homeassistant:
+  name: Crono Lab
+  country: IT
+  time_zone: Europe/Rome
+  unit_system: metric
+  currency: EUR
+  latitude: 0
+  longitude: 0
+  elevation: 0
+
+frontend:
+config:
+my:
+logger:
+  default: warning
+  logs:
+    custom_components.crono_thermostat: debug
+
+input_number:
+  living_room_temperature:
+    name: Temperatura soggiorno
+    min: 5
+    max: 32
+    step: 0.1
+    initial: 18.8
+    unit_of_measurement: "°C"
+  bedroom_temperature:
+    name: Temperatura camera
+    min: 5
+    max: 32
+    step: 0.1
+    initial: 18
+    unit_of_measurement: "°C"
+
+input_boolean:
+  living_room_heating:
+    name: Riscaldamento soggiorno
+  bedroom_heating:
+    name: Riscaldamento camera
+
+climate:
+  - platform: generic_thermostat
+    name: Soggiorno
+    unique_id: crono_lab_living_room
+    heater: input_boolean.living_room_heating
+    target_sensor: input_number.living_room_temperature
+    min_temp: 5
+    max_temp: 30
+    target_temp: 20.5
+    precision: 0.1
+    target_temp_step: 0.5
+    initial_hvac_mode: heat
+  - platform: generic_thermostat
+    name: Camera
+    unique_id: crono_lab_bedroom
+    heater: input_boolean.bedroom_heating
+    target_sensor: input_number.bedroom_temperature
+    min_temp: 5
+    max_temp: 30
+    target_temp: 18
+    precision: 0.1
+    target_temp_step: !env_var CRONO_LAB_STEP 0.5
+    initial_hvac_mode: heat

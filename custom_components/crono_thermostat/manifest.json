@@ -1,0 +1,13 @@
+{
+  "domain": "crono_thermostat",
+  "name": "Crono Thermostat",
+  "categories": ["climate.thermostats_heating"],
+  "codeowners": ["@danielebuso"],
+  "config_flow": true,
+  "dependencies": ["climate", "frontend", "http"],
+  "documentation": "https://github.com/danielebuso/ha-crono-thermostat",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/danielebuso/ha-crono-thermostat/issues",
+  "version": "0.1.4b3"
+}

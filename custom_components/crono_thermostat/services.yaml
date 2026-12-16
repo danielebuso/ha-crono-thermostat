@@ -1,0 +1,36 @@
+set_mode:
+  fields:
+    climate:
+      required: true
+      selector:
+        entity:
+          domain: climate
+    mode:
+      required: true
+      selector:
+        select:
+          options: ["program", "manual", "away", "off"]
+    temperature:
+      selector:
+        number:
+          min: 5
+          max: 35
+          step: 0.5
+          unit_of_measurement: "°C"
+    duration:
+      selector:
+        select:
+          options: ["next", "1", "2", "4", "hold", "keep"]
+set_program:
+  fields:
+    climate:
+      required: true
+      selector:
+        entity:
+          domain: climate
+    week:
+      selector:
+        object:
+    levels:
+      selector:
+        object:

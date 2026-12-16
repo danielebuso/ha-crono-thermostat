@@ -1,0 +1,115 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../custom_components/crono_thermostat/brand/dark_icon.png">
+    <img src="../custom_components/crono_thermostat/brand/icon.png" width="88" height="88" alt="">
+  </picture><br>
+  Crono Thermostat
+</h1>
+
+<p align="center">Programma il riscaldamento stanza per stanza con i termostati che hai già in Home Assistant.</p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=danielebuso&amp;repository=ha-crono-thermostat&amp;category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" width="255" height="40" alt="Apri Crono Thermostat nel Marketplace di Home Assistant"></a>
+</p>
+
+<p align="center">
+  <a href="../README.md">🇬🇧 English</a> &nbsp;·&nbsp;
+  <a href="../dev/README.md">🛠️ Sviluppo e test</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/danielebuso/ha-crono-thermostat/actions/workflows/checks.yml"><img src="https://github.com/danielebuso/ha-crono-thermostat/actions/workflows/checks.yml/badge.svg?branch=main&amp;event=push" alt="Build e test"></a>&nbsp;<a href="https://github.com/danielebuso/ha-crono-thermostat/releases"><img src="https://img.shields.io/github/v/release/danielebuso/ha-crono-thermostat?include_prereleases&amp;label=release" alt="Ultima release, beta incluse"></a>
+  <a href="../dev/README.md#build-and-test"><img src="media/coverage.svg" alt="Copertura dei test Python"></a>&nbsp;<a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-087eb4" alt="Licenza MIT"></a>
+</p>
+
+<picture>
+  <source media="(max-width: 600px)" srcset="media/boost-mobile-it.gif">
+  <img src="media/boost-it.gif" alt="Due tocchi portano il soggiorno da 19 a 20 °C fino alle 17:05. Riprendi ripristina il programma. La camera resta a 17 °C.">
+</picture>
+
+Nell’esempio, due tocchi su **+** portano la temperatura impostata in soggiorno da 19 a 20 °C fino alle 17:05. La camera resta a 17 °C.
+
+Dal programma, il primo tocco su **+** o **−** attiva **Manuale** per un’ora. Puoi regolare di nuovo la temperatura senza far ripartire il timer. Tocca **Fino alle…** per cambiare l’orario di fine o **Riprendi** per tornare al programma.
+
+## Programma settimanale
+
+Tocca il grafico per vedere le fasce di oggi. In **Temperature** scegli i valori di **Notte**, **Giorno** e **Comfort** per la stanza. Se porti **Comfort** da 20,5 a 21 °C, tutte le fasce arancioni della stanza passano a 21 °C.
+
+<picture>
+  <source media="(max-width: 600px)" srcset="media/week-it.png">
+  <img src="media/schedule-it.png" alt="Tema scuro con la fascia attiva, il programma della settimana e le temperature della zona.">
+</picture>
+
+In **Programma** scegli un giorno. La prima fascia inizia a mezzanotte. Puoi aggiungere fasce a intervalli di mezz’ora e assegnare a ciascuna una temperatura oppure **Off**. Per ripetere gli stessi orari dal lunedì al venerdì, imposta il lunedì e usa **Copia in…** per gli altri quattro giorni. Tocca **Fine**, poi **Salva**.
+
+Per sospendere il programma, scegli **Assente** o **Off** dal menu. **Assente** mantiene il valore scelto in **Temperature**. **Off** spegne il riscaldamento. Tocca **Riprendi** per tornare al programma. La protezione antigelo dipende dall’impianto.
+
+Il programma segue il fuso orario di Home Assistant e funziona anche a plancia chiusa. Crono imposta la temperatura e, quando serve, cambia la modalità del termostato tra `heat` e `off`. È il termostato a decidere quando scaldare. Se lo segnala, la scheda mostra **In funzione** o **In attesa**.
+
+## Compatibilità
+
+- Home Assistant 2026.12.1 o successivo, con le temperature in °C.
+- Un termostato registrato come entità `climate`, con una sola temperatura da impostare e le modalità `heat` e `off`.
+
+Crono gestisce solo il riscaldamento. Per configurarlo bastano la plancia e le impostazioni dell’integrazione. Non servono YAML, helper, script, automazioni o template.
+
+## Installazione
+
+1. [Apri Crono Thermostat nel Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=danielebuso&repository=ha-crono-thermostat&category=integration) e aggiungilo come **Integrazione**. Se richiesto, collega GitHub. Puoi anche aprire **Impostazioni → Marketplace**, scegliere l’aggiunta tramite link e incollare `https://github.com/danielebuso/ha-crono-thermostat`.
+2. Installa, riavvia Home Assistant e ricarica la plancia. La scheda è inclusa nell’integrazione.
+
+<details>
+<summary>Installazione o aggiornamento manuale</summary>
+
+Estrai lo ZIP di installazione nella cartella di configurazione di Home Assistant. Se hai scaricato il codice sorgente, copia solo la cartella `custom_components/crono_thermostat` dentro `custom_components`. In entrambi i casi verifica che esista il file `custom_components/crono_thermostat/manifest.json`.
+
+Per aggiornare Crono, sostituisci la cartella dell’integrazione. Riavvia Home Assistant e ricarica la plancia. Le zone, i programmi e le schede restano configurati.
+
+</details>
+
+## Configura la prima stanza
+
+1. Apri **Impostazioni → Dispositivi e servizi → Aggiungi integrazione** e cerca **Crono Thermostat**. Seleziona un termostato. Se lasci il nome vuoto, Crono usa quello dell’entità.
+2. Modifica la plancia e scegli **Aggiungi scheda → Per scheda → Crono Thermostat**. Seleziona la zona e salva. Se la scheda non compare subito, ricarica la pagina.
+3. Tocca **Anteprima** per confrontare la temperatura impostata sul termostato con quella prevista dal programma. Puoi modificare temperature e orari senza inviare comandi al termostato.
+4. Controlla se altre automazioni o programmi regolano lo stesso termostato. Con un account amministratore, apri **Anteprima → Vai alle impostazioni**, tocca l’ingranaggio accanto alla zona e seleziona **Attiva il controllo del termostato**.
+
+**Crono applica subito la fascia in corso.** Il riscaldamento potrebbe accendersi o spegnersi. Ripeti la procedura per le altre stanze.
+
+<details>
+<summary>Guarda la plancia e le schermate sul telefono</summary>
+
+![Plancia con una stanza in Manuale e una in Anteprima](dashboard.png)
+
+<img src="manual.png" alt="Modalità manuale" width="32%"> <img src="overview.png" alt="Programma di oggi" width="32%"> <img src="week.png" alt="Programma settimanale" width="32%">
+
+</details>
+
+## Modifiche manuali
+
+Dal menu delle modalità, **Manuale** mantiene per un’ora la temperatura indicata. Tocca l’orario di fine per scegliere **Fino alla prossima fascia**, **Fino alla riattivazione** oppure una durata di 1, 2 o 4 ore. Le ore si contano da quando tocchi **Applica**.
+
+Puoi cambiare la temperatura anche dal termostato a parete. In **Programma**, Crono mantiene il nuovo valore fino al prossimo cambio di livello. Se usi lo stesso livello tutta la settimana, tocca **Riprendi** per tornare al programma.
+
+Crono riconosce la modifica a parete quando il termostato, in modalità riscaldamento, comunica prima la temperatura prevista dal programma e poi il nuovo valore.
+
+## Riavvio e disattivazione
+
+Quando Home Assistant è spento, i cambi di fascia non arrivano al termostato. Al riavvio Crono ripristina la modalità attiva. Se nel frattempo è scaduta la modifica manuale, applica la fascia in corso.
+
+Se disattivi il controllo, la zona torna in **Anteprima** e il termostato mantiene l’ultima impostazione.
+
+## Automazioni
+
+Ogni zona ha un sensore con gli attributi `control`, `mode`, `target` e `until`. Nel campo `climate` di entrambe le azioni indica l’entità `climate` del termostato.
+
+- `crono_thermostat.set_program` salva il programma settimanale, le temperature o entrambi.
+- `crono_thermostat.set_mode` cambia modalità. Per regolare la temperatura in Manuale senza spostare l’orario di fine, usa `mode: manual`, `duration: keep` e il nuovo valore di `temperature`. Se la modalità manuale è già terminata, Crono rifiuta la modifica.
+
+## Rimozione e assistenza
+
+Disattiva il controllo e rimuovi la zona dall’integrazione. **Questa operazione cancella il programma della stanza.** Per disinstallare Crono, rimuovi prima le schede e le zone, poi disinstalla l’integrazione e riavvia Home Assistant.
+
+[Segnala un problema](https://github.com/danielebuso/ha-crono-thermostat/issues/new?template=bug_report.yml) indicando le versioni di Home Assistant e Crono, l’integrazione del termostato e i passaggi per riprodurre il problema. Rimuovi dati personali e credenziali da immagini e log.
+
+[Licenza MIT](../LICENSE) · [Licenza di Lit](../custom_components/crono_thermostat/frontend/THIRD_PARTY.txt)
