@@ -104,7 +104,7 @@ class Zone(DataUpdateCoordinator):
                 self.entry.data["week"],
                 dt_util.now(),
                 target,
-                "keep" if mode == "manual" else "1",
+                "adjust" if mode == "manual" else "auto",
                 self.entry.data.get("override"),
             )
         except ValueError:
@@ -131,8 +131,8 @@ class Zone(DataUpdateCoordinator):
     async def set_mode(self, mode, temperature=None, duration="next"):
         if not self.entry.options["control"]:
             raise ServiceValidationError("This zone is in preview mode")
-        if duration == "keep" and mode != "manual":
-            raise ServiceValidationError("Only manual mode has a duration to keep")
+        if duration in ("auto", "adjust", "keep") and mode != "manual":
+            raise ServiceValidationError("A manual hold requires manual mode")
         override = None if mode == "program" else {"mode": mode}
         if mode == "manual":
             state = self.source_state()
@@ -218,6 +218,7 @@ class Zone(DataUpdateCoordinator):
                     "preset": preset,
                     "target": target,
                     "until": (override or {}).get("until"),
+                    "duration": (override or {}).get("duration"),
                     "week": data["week"],
                     "levels": data["levels"],
                     "command_error": error,

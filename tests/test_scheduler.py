@@ -68,16 +68,43 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(before, ("manual", "t3", 21, NOW.astimezone(UTC)))
         self.assertEqual(decision(DEFAULT_WEEK, DEFAULT_LEVELS, override, NOW)[2], 21)
 
-    def test_manual_temperature_only_keeps_deadline_and_policy(self):
+    def test_default_hold_runs_for_an_hour_from_the_last_change(self):
+        start = NOW.replace(hour=17, minute=0)
+        hold = manual_override(DEFAULT_WEEK, start, 21, "auto")
+        for minutes, target in [(5, 21.5), (55, 22)]:
+            at = start + timedelta(minutes=minutes)
+            hold = manual_override(DEFAULT_WEEK, at, target, "adjust", hold)
+            expected = at.astimezone(UTC) + timedelta(hours=1)
+            self.assertEqual(hold["until"], expected.isoformat())
+            self.assertEqual(hold["temperature"], target)
+
+        # A duplicate target and a schedule boundary must not move the deadline.
+        later = start + timedelta(hours=1)
+        self.assertEqual(manual_override(DEFAULT_WEEK, later, 22, "adjust", hold), hold)
+        self.assertEqual(
+            decision(DEFAULT_WEEK, DEFAULT_LEVELS, hold, later)[0], "manual"
+        )
+        end = start.replace(hour=18, minute=55)
+        self.assertEqual(
+            decision(DEFAULT_WEEK, DEFAULT_LEVELS, hold, end)[0], "program"
+        )
+
+    def test_explicit_durations_keep_their_deadline_after_adjustment(self):
         for duration in ["1", "2", "4", "next", "hold"]:
             with self.subTest(duration=duration):
                 initial = manual_override(DEFAULT_WEEK, NOW, 20, duration)
                 later = NOW + timedelta(minutes=19)
-                changed = manual_override(DEFAULT_WEEK, later, 21, "keep", initial)
+                changed = manual_override(DEFAULT_WEEK, later, 21, "adjust", initial)
                 self.assertEqual(changed, {**initial, "temperature": 21})
                 self.assertEqual(initial["temperature"], 20)
                 result = decision(DEFAULT_WEEK, DEFAULT_LEVELS, changed, later)
                 self.assertEqual((result[0], result[2]), ("manual", 21))
+
+    def test_keep_always_preserves_the_deadline(self):
+        initial = manual_override(DEFAULT_WEEK, NOW, 20, "auto")
+        later = NOW + timedelta(minutes=10)
+        changed = manual_override(DEFAULT_WEEK, later, 21, "keep", initial)
+        self.assertEqual(changed, {**initial, "temperature": 21})
 
     def test_temperature_change_preserves_wall_hold(self):
         hold = {
@@ -86,11 +113,11 @@ class ScheduleTest(unittest.TestCase):
             "external": True,
             "until": next_change(DEFAULT_WEEK, NOW).isoformat(),
         }
-        changed = manual_override(DEFAULT_WEEK, NOW, 19.5, "keep", hold)
+        changed = manual_override(DEFAULT_WEEK, NOW, 19.5, "adjust", hold)
         self.assertEqual(changed, {**hold, "temperature": 19.5})
 
     def test_explicit_duration_starts_from_confirmation(self):
-        initial = manual_override(DEFAULT_WEEK, NOW, 20, "2")
+        initial = manual_override(DEFAULT_WEEK, NOW, 20, "auto")
         later = NOW + timedelta(minutes=19)
         changed = manual_override(DEFAULT_WEEK, later, 21, "1", initial)
         expected = later.astimezone(UTC) + timedelta(hours=1)
@@ -98,10 +125,14 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(changed["duration"], "1")
 
     def test_delayed_tap_cannot_restore_an_expired_or_replaced_hold(self):
-        expired = manual_override(DEFAULT_WEEK, NOW - timedelta(hours=1), 20, "1")
-        for current in [None, expired, {"mode": "away"}, {"mode": "off"}]:
-            with self.subTest(current=current), self.assertRaises(ValueError):
-                manual_override(DEFAULT_WEEK, NOW, 21, "keep", current)
+        expired = manual_override(DEFAULT_WEEK, NOW - timedelta(hours=1), 20, "auto")
+        for duration in ("keep", "adjust"):
+            for current in [None, expired, {"mode": "away"}, {"mode": "off"}]:
+                with (
+                    self.subTest(current=current, duration=duration),
+                    self.assertRaises(ValueError),
+                ):
+                    manual_override(DEFAULT_WEEK, NOW, 21, duration, current)
 
     def test_expired_on_restart(self):
         override = {"mode": "manual", "temperature": 21, "until": NOW.isoformat()}

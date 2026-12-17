@@ -65,7 +65,7 @@ class CronoCard extends LitElement {
   private levels!: Levels;
   private day = 0;
   private selected = new Set<number>();
-  private manual = 19;
+  private manualDraft?: number;
   private duration = "next";
   private onZoneUpdate?: () => void;
   declare private quickTarget?: number;
@@ -278,9 +278,9 @@ class CronoCard extends LitElement {
     </button>`;
   }
 
-  private durationLabel() {
-    const { mode, until } = this.zone;
-    if (mode === "away") return this.t("Fino al rientro", "Until return");
+  private durationLabel(until: string | number | null = this.zone.until) {
+    if (this.zone.mode === "away")
+      return this.t("Fino al rientro", "Until return");
     if (!until) return this.t("Fino alla riattivazione", "Until resumed");
 
     const end = localClock(this.tz, new Date(until));
@@ -406,9 +406,8 @@ class CronoCard extends LitElement {
     this.quickTarget = temperature;
 
     const { mode, crono_source } = this.zone;
-    let duration = mode === "manual" ? "keep" : "1";
-    let deadline = this.zone.until;
-    // Combine taps while HA is busy. Only the first tap starts the clock.
+    let duration = mode === "manual" ? "adjust" : "auto";
+    // Combine taps while HA is busy. The zone owns the hold's deadline.
     while (this.quickTarget != null) {
       const sent: number = this.quickTarget;
       await this.send("set_mode", {
@@ -425,11 +424,10 @@ class CronoCard extends LitElement {
       if (
         current?.mode !== "manual" ||
         current.crono_source !== crono_source ||
-        (duration === "keep" && current.until !== deadline)
+        current.target !== sent
       )
         break;
-      duration = "keep";
-      deadline = this.zone.until;
+      duration = "adjust";
     }
     this.quickTarget = undefined;
   }
@@ -445,9 +443,14 @@ class CronoCard extends LitElement {
     this.onZoneUpdate = undefined;
   }
 
+  private get manualTemperature() {
+    return (
+      this.manualDraft ?? this.target ?? this.zone.target ?? this.zone.levels.t2
+    );
+  }
   private openManual() {
-    this.manual = this.target ?? this.zone.target ?? this.zone.levels.t2;
-    this.duration = this.zone.until ? "keep" : "hold";
+    this.manualDraft = undefined;
+    this.duration = this.zone.until ? "adjust" : "hold";
     this.open("manual");
   }
   private async go(page: Page) {
@@ -710,8 +713,13 @@ class CronoCard extends LitElement {
   }
 
   private renderManual() {
+    const until =
+      this.zone.duration === "auto" &&
+      this.manualTemperature !== this.zone.target
+        ? Date.now() + 3_600_000
+        : this.zone.until;
     const options = [
-      ["keep", this.durationLabel()],
+      ["adjust", this.durationLabel(until)],
       ["next", this.t("Fino alla prossima fascia", "Until next change")],
       ["1", this.t("1 ora", "1 hour")],
       ["2", this.t("2 ore", "2 hours")],
@@ -719,14 +727,14 @@ class CronoCard extends LitElement {
       ["hold", this.t("Fino alla riattivazione", "Until resumed")],
     ] as const;
     return html`<div class="inside">
-        ${this.stepper(this.manual, (v) => {
-          this.manual = v;
+        ${this.stepper(this.manualTemperature, (v) => {
+          this.manualDraft = v;
           this.requestUpdate();
         })}
         ${options
           .filter(
             ([key]) =>
-              key !== "keep" ||
+              key !== "adjust" ||
               (this.zone.mode === "manual" && this.zone.until),
           )
           .filter(([key]) => key !== "next" || this.hasChanges())
@@ -745,7 +753,7 @@ class CronoCard extends LitElement {
               </button>`,
           )}
       </div>
-      ${this.save(() => this.send("set_mode", { mode: "manual", temperature: this.manual, duration: this.duration }), this.t("Applica", "Apply"))}`;
+      ${this.save(() => this.send("set_mode", { mode: "manual", temperature: this.manualTemperature, duration: this.duration }), this.t("Applica", "Apply"))}`;
   }
 
   private renderLevels() {

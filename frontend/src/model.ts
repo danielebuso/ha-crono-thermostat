@@ -13,6 +13,7 @@ export interface Zone {
   levels: Levels;
   week: Day[];
   until: string | null;
+  duration: string | null;
   command_error: boolean;
 }
 export interface Climate {

@@ -20,7 +20,7 @@ set_mode:
     duration:
       selector:
         select:
-          options: ["next", "1", "2", "4", "hold", "keep"]
+          options: ["next", "1", "2", "4", "hold", "keep", "auto", "adjust"]
 set_program:
   fields:
     climate:

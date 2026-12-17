@@ -78,7 +78,7 @@ class TestZone(unittest.IsolatedAsyncioTestCase):
         self.zone.source_state = Mock(return_value=new)
         await self.zone.source_changed(Mock(data={"old_state": old, "new_state": new}))
 
-    async def test_external_hold_lasts_one_hour_across_a_preset_change(self):
+    async def test_default_hold_renews_across_a_preset_change(self):
         self.entry.data["week"] = [{"00:00": "t3", "07:00": "t2"}] * 7
         self.zone.save = Mock(side_effect=self.entry.data.update)
         start = datetime(2026, 1, 5, 6, 45, tzinfo=UTC)
@@ -102,12 +102,47 @@ class TestZone(unittest.IsolatedAsyncioTestCase):
             dt.now.return_value = start.replace(hour=7, minute=10)
             await self.adjust_thermostat(22, 21)
             self.assertEqual(self.zone.data["target"], 21)
-            self.assertEqual(self.zone.data["until"], deadline.isoformat())
+            renewed = dt.now() + timedelta(hours=1)
+            self.assertEqual(self.zone.data["until"], renewed.isoformat())
+            self.assertEqual(timer.call_args.args[2], renewed)
 
             dt.now.return_value = deadline
             await self.zone.due(deadline)
+            self.assertEqual(self.zone.data["mode"], "manual")
+            self.assertEqual(timer.call_args.args[2], renewed)
+            dt.now.return_value = renewed
+            await self.zone.due(renewed)
             self.assertEqual(self.zone.data["mode"], "program")
             self.zone.apply_target.assert_awaited_with(19)
+
+    async def test_card_and_thermostat_share_one_timer_and_ignore_command_echoes(self):
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        start = datetime(2026, 1, 5, 17, tzinfo=UTC)
+        with (
+            patch.object(coordinator, "dt_util") as dt,
+            patch.object(coordinator, "async_track_point_in_utc_time") as timer,
+        ):
+            dt.now.return_value = start
+            await self.zone.refresh_zone(apply=False)
+            await self.adjust_thermostat(19, 21)
+            dt.now.return_value = start.replace(minute=5)
+            await self.zone.set_mode("manual", 21.5, "adjust")
+            until = start.replace(hour=18, minute=5)
+            self.assertEqual(self.zone.data["until"], until.isoformat())
+
+            dt.now.return_value = start.replace(minute=50)
+            self.zone.save.reset_mock()
+            await self.adjust_thermostat(21, 21.5)
+            await self.adjust_thermostat(21.5, 21.5)
+            self.zone.save.assert_not_called()
+            self.assertEqual(self.zone.data["until"], until.isoformat())
+
+            dt.now.return_value = start.replace(minute=55)
+            await self.adjust_thermostat(21.5, 22)
+            until = start.replace(hour=18, minute=55)
+            self.assertEqual(self.zone.data["until"], until.isoformat())
+            self.assertEqual(timer.call_args.args[2], until)
+            self.zone.apply_target.assert_awaited_once_with(21.5)
 
     async def test_external_adjustment_neither_echoes_nor_revives_a_hold(self):
         deadline = datetime.now(UTC) + timedelta(hours=1)

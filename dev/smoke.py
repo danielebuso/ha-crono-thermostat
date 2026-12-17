@@ -148,11 +148,23 @@ def check(url, restart):
     wait_for(lambda: current() == 19)
     adjust_thermostat(23)
     deadline = data()["until"]
-    assert deadline
+    assert deadline and data()["duration"] == "auto"
     call("set_program", week=[{"00:00": "t2", "10:00": "t3"}] * 7)
     assert data()["until"] == deadline
     adjust_thermostat(23.5)
+    assert data()["until"] > deadline
+    deadline = data()["until"]
+    call("set_mode", mode="manual", duration="adjust", temperature=23.5)
     assert data()["until"] == deadline
+    call("set_mode", mode="manual", duration="adjust", temperature=23)
+    assert current() == 23 and data()["until"] > deadline
+
+    call("set_mode", mode="manual", duration="1", temperature=23)
+    deadline = data()["until"]
+    adjust_thermostat(23.5)
+    call("set_mode", mode="manual", duration="adjust", temperature=22.5)
+    assert current() == 22.5 and data()["until"] == deadline
+    print("Default holds renew on changes, explicit one-hour holds stay fixed")
 
     call("set_mode", mode="manual", duration="next", temperature=22)
     next_change = data()["until"]
@@ -176,19 +188,30 @@ def check(url, restart):
     wait_for(lambda: current() == 12 and data()["mode"] == "away")
     call("set_mode", mode="program")
     print("Unavailable thermostat and recovery OK")
-    call("set_mode", mode="manual", duration="2", temperature=21.5)
+    call("set_mode", mode="manual", duration="auto", temperature=21.5)
     assert current() == 21.5
     deadline = data()["until"]
     assert deadline
+    url = restart()
+    wait_for(lambda: data().get("mode") == "manual" and current() == 21.5, timeout=90)
+    assert data()["target"] == 21.5 and data()["until"] == deadline
+    adjust_thermostat(22)
+    assert data()["until"] > deadline
+    print("HA restart preserves the automatic hold and its renewal policy")
+
+    call("set_mode", mode="manual", duration="2", temperature=21.5)
+    deadline = data()["until"]
     call("set_mode", mode="manual", duration="keep", temperature=22)
     assert current() == 22
     adjust_thermostat(22.5)
     assert data()["until"] == deadline
     url = restart()
     wait_for(lambda: data().get("mode") == "manual" and current() == 22.5, timeout=90)
-    assert data()["target"] == 22.5
-    print("HA restart with an active hold OK")
+    assert data()["target"] == 22.5 and data()["until"] == deadline
+    adjust_thermostat(23)
     assert data()["until"] == deadline
+    print("HA restart preserves an explicit end time")
+
     call("set_mode", mode="manual", duration="hold", temperature=20)
     call("set_mode", mode="manual", duration="keep", temperature=19.5)
     assert current() == 19.5
@@ -199,6 +222,7 @@ def check(url, restart):
     call("set_program", week=[{"00:00": "t2"}] * 7)
     print("Card and thermostat adjustments preserve timed and indefinite holds")
     call("set_mode", mode="away")
+    reject("set_mode", mode="manual", duration="adjust", temperature=20)
     reject("set_mode", mode="manual", duration="keep", temperature=20)
     reject("set_mode", mode="away", duration="keep")
     assert current() == 12
