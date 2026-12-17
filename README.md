@@ -88,7 +88,7 @@ Choose **Manual** from the mode menu to use the temperature shown there for one 
 
 You can also adjust the temperature on the thermostat or its own Home Assistant card.
 
-- In **Schedule**, the new temperature holds until the next preset change. If the same preset runs all week, tap **Resume** to end the hold.
+- In **Schedule**, changing the temperature starts a one-hour hold, just like tapping **+** or **−** in Crono. When the hour ends, Crono applies the preset scheduled for that time.
 - In **Manual**, Crono updates the temperature and keeps the original end time. **Until resumed** stays in effect until you tap **Resume**.
 
 The thermostat needs to be in heating mode and report Crono’s previous target before it reports the new setting.

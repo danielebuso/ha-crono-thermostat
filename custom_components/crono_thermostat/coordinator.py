@@ -104,7 +104,7 @@ class Zone(DataUpdateCoordinator):
                 self.entry.data["week"],
                 dt_util.now(),
                 target,
-                "keep" if mode == "manual" else "next",
+                "keep" if mode == "manual" else "1",
                 self.entry.data.get("override"),
             )
         except ValueError:

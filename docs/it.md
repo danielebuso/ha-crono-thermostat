@@ -91,7 +91,7 @@ Dal menu delle modalità, **Manuale** mantiene per un’ora la temperatura indic
 
 Puoi regolare la temperatura anche dal termostato a parete o dalla sua scheda in Home Assistant.
 
-- In **Programma**, Crono mantiene il nuovo valore fino al prossimo cambio di livello. Se usi lo stesso livello tutta la settimana, tocca **Riprendi** per tornare al programma.
+- In **Programma**, la modifica attiva il **Manuale** per un’ora, come quando tocchi **+** o **−** in Crono. Alla scadenza, Crono applica la fascia in corso.
 - In **Manuale**, Crono aggiorna la temperatura e mantiene l’orario di fine. Se hai scelto **Fino alla riattivazione**, la modalità resta attiva finché non tocchi **Riprendi**.
 
 Perché Crono riconosca la modifica, il termostato deve essere in modalità riscaldamento e comunicare prima la temperatura impostata da Crono e poi il nuovo valore.
