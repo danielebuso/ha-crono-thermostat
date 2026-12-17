@@ -82,14 +82,13 @@ class Zone(DataUpdateCoordinator):
             await self.refresh_zone()
             return
 
-        # A wall adjustment starts a hold only after our last target was observed.
-        # Neither an unchanged target nor the echo of a command starts a hold.
         if self._lock.locked() or not self.entry.options["control"]:
             return
-        if self.data["mode"] != "program" and not (
-            self.entry.data.get("override") or {}
-        ).get("external"):
+        mode = self.data["mode"]
+        if mode not in ("program", "manual"):
             return
+
+        # Only accept a change from our last confirmed target, never a command echo.
         target = new.attributes.get("temperature")
         if (
             new.state != "heat"
@@ -100,15 +99,18 @@ class Zone(DataUpdateCoordinator):
             or self.source_state() is not new
         ):
             return
-        until = next_change(self.entry.data["week"], dt_util.now())
-        self.save(
-            override={
-                "mode": "manual",
-                "external": True,
-                "temperature": target,
-                "until": until.isoformat() if until else None,
-            }
-        )
+        try:
+            override = manual_override(
+                self.entry.data["week"],
+                dt_util.now(),
+                target,
+                "keep" if mode == "manual" else "next",
+                self.entry.data.get("override"),
+            )
+        except ValueError:
+            # The hold expired before the thermostat reported the adjustment.
+            return
+        self.save(override=override)
         await self.refresh_zone(apply=False)
 
     async def due(self, now):
@@ -167,6 +169,7 @@ class Zone(DataUpdateCoordinator):
                 "Provide a weekly schedule or temperature levels"
             )
         override = self.entry.data.get("override")
+        # Older wall adjustments used "external" instead of duration "next".
         if (
             week
             and override
