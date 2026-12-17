@@ -68,15 +68,48 @@ class TestZone(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.zone.data["preset"], "t3")
         self.zone.apply_target.assert_awaited_with(20.5)
 
-    async def test_external_adjustment_neither_echoes_nor_revives_a_hold(self):
+    async def adjust_thermostat(self, previous, target):
         attrs = {
             "hvac_modes": ["heat", "off"],
             "supported_features": ClimateEntityFeature.TARGET_TEMPERATURE,
         }
+        old = State("climate.test", "heat", {**attrs, "temperature": previous})
+        new = State("climate.test", "heat", {**attrs, "temperature": target})
+        self.zone.source_state = Mock(return_value=new)
+        await self.zone.source_changed(Mock(data={"old_state": old, "new_state": new}))
 
-        def thermostat(target):
-            return State("climate.test", "heat", {**attrs, "temperature": target})
+    async def test_external_hold_lasts_one_hour_across_a_preset_change(self):
+        self.entry.data["week"] = [{"00:00": "t3", "07:00": "t2"}] * 7
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        start = datetime(2026, 1, 5, 6, 45, tzinfo=UTC)
+        deadline = start + timedelta(hours=1)
+        with (
+            patch.object(coordinator, "dt_util") as dt,
+            patch.object(coordinator, "async_track_point_in_utc_time") as timer,
+        ):
+            dt.now.return_value = start
+            await self.zone.refresh_zone(apply=False)
+            await self.adjust_thermostat(20.5, 22)
+            self.assertEqual(self.zone.data["until"], deadline.isoformat())
+            self.zone.apply_target.assert_not_awaited()
 
+            dt.now.return_value = start.replace(hour=7, minute=0)
+            await self.zone.due(dt.now())
+            self.assertEqual(self.zone.data["mode"], "manual")
+            self.assertEqual(self.zone.data["target"], 22)
+            self.assertEqual(timer.call_args.args[2], deadline)
+
+            dt.now.return_value = start.replace(hour=7, minute=10)
+            await self.adjust_thermostat(22, 21)
+            self.assertEqual(self.zone.data["target"], 21)
+            self.assertEqual(self.zone.data["until"], deadline.isoformat())
+
+            dt.now.return_value = deadline
+            await self.zone.due(deadline)
+            self.assertEqual(self.zone.data["mode"], "program")
+            self.zone.apply_target.assert_awaited_with(19)
+
+    async def test_external_adjustment_neither_echoes_nor_revives_a_hold(self):
         deadline = datetime.now(UTC) + timedelta(hours=1)
         hold = {
             "mode": "manual",
@@ -87,22 +120,16 @@ class TestZone(unittest.IsolatedAsyncioTestCase):
         self.entry.data["override"] = hold
         self.zone.save = Mock(side_effect=self.entry.data.update)
         await self.zone.refresh_zone(apply=False)
-        old, new = thermostat(20), thermostat(21)
-        self.zone.source_state = Mock(return_value=new)
-        await self.zone.source_changed(Mock(data={"old_state": old, "new_state": new}))
+        await self.adjust_thermostat(20, 21)
         self.assertEqual(self.zone.data["target"], 21)
         self.assertEqual(self.entry.data["override"], {**hold, "temperature": 21})
         self.zone.apply_target.assert_not_awaited()
 
         # A late report can arrive before the expiry callback runs.
-        late = thermostat(22)
-        self.zone.source_state.return_value = late
         self.zone.save.reset_mock()
         with patch.object(coordinator, "dt_util") as dt:
             dt.now.return_value = deadline
-            await self.zone.source_changed(
-                Mock(data={"old_state": new, "new_state": late})
-            )
+            await self.adjust_thermostat(21, 22)
         self.zone.save.assert_not_called()
         self.zone.apply_target.assert_not_awaited()
 

@@ -147,14 +147,21 @@ def check(url, restart):
     options(True)
     wait_for(lambda: current() == 19)
     adjust_thermostat(23)
-    assert data()["until"] is None
+    deadline = data()["until"]
+    assert deadline
     call("set_program", week=[{"00:00": "t2", "10:00": "t3"}] * 7)
+    assert data()["until"] == deadline
+    adjust_thermostat(23.5)
+    assert data()["until"] == deadline
+
+    call("set_mode", mode="manual", duration="next", temperature=22)
     next_change = data()["until"]
     assert next_change
-    adjust_thermostat(23.5)
+    adjust_thermostat(22.5)
     assert data()["until"] == next_change
-    call("set_mode", mode="program")
     call("set_program", week=[{"00:00": "t2"}] * 7)
+    assert data()["until"] is None
+    call("set_mode", mode="program")
     assert current() == 19
     print("External target change and rescheduling OK")
 
