@@ -1,0 +1,127 @@
+name: Build and validate
+on:
+  workflow_call:
+    inputs:
+      increment:
+        type: string
+      channel:
+        type: string
+        default: stable
+    outputs:
+      version:
+        value: ${{ jobs.test.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Check release tag and source branch
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          python dev/package.py --check-tag "$GITHUB_REF_NAME"
+      - run: npm ci
+      - name: Prepare the candidate manifest
+        if: inputs.increment != ''
+        env:
+          INCREMENT: ${{ inputs.increment }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          case "$INCREMENT" in
+            patch|minor|major|current) ;;
+            *) exit 1 ;;
+          esac
+          case "$CHANNEL" in
+            stable) args=() ;;
+            beta|rc) args=("--preRelease=$CHANNEL") ;;
+            *) exit 1 ;;
+          esac
+          previous=$(jq -r .version custom_components/crono_thermostat/manifest.json)
+          # The checks below run against the new version, with read-only permissions.
+          npm run release -- "$INCREMENT" "${args[@]}" --ci --no-git --no-hooks
+          echo "Previous version: $previous" >> "$GITHUB_STEP_SUMMARY"
+      - run: python -m pip install -r dev/requirements.txt
+      - run: ruff check custom_components dev tests
+      - run: ruff format --check custom_components dev tests
+      - run: python -m coverage run --parallel-mode -m unittest discover -s tests
+      - run: npm run lint
+      - run: npm run build
+      - run: git diff --exit-code -- custom_components/crono_thermostat/frontend
+      - run: npm test
+      - name: Install ZIP and exercise the integration in Home Assistant
+        run: python dev/smoke.py --coverage
+      - name: Check Python coverage
+        run: |
+          python -m coverage combine
+          python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the packaged manifest
+        id: package
+        run: |
+          version=$(python -c 'from dev.package import version; print(version())')
+          manifest=custom_components/crono_thermostat/manifest.json
+          archive="dist/crono-thermostat-$version.zip"
+          unzip -p "$archive" "$manifest" | cmp - "$manifest"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Tested package: $(basename "$archive")" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refresh the release badge
+        if: inputs.increment != '' || (github.event_name == 'push' && github.ref_type == 'tag')
+        run: |
+          python dev/coverage_badge.py
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            git diff --exit-code -- docs/media/coverage.svg
+          else
+            cp docs/media/coverage.svg dist/
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: crono-thermostat
+          path: dist/
+          if-no-files-found: error
+  hassfest:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: inputs.increment != ''
+        with:
+          name: crono-thermostat
+          path: dist
+      - name: Validate the candidate manifest
+        if: inputs.increment != ''
+        env:
+          VERSION: ${{ needs.test.outputs.version }}
+        run: |
+          manifest=custom_components/crono_thermostat/manifest.json
+          unzip -p "dist/crono-thermostat-$VERSION.zip" "$manifest" > "$manifest"
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
+  marketplace:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main
+        with:
+          category: integration
+          comment: false

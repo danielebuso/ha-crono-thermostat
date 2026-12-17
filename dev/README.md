@@ -44,6 +44,25 @@ The integration test uses a random loopback port and a temporary account. It che
 
 The version in `custom_components/crono_thermostat/manifest.json` determines the Git tag, the ZIP filename and the card URL. The local release-it plugin keeps Home Assistant's compact beta and release candidate suffixes. The npm package is private and has no separate version.
 
+### Release from GitHub
+
+1. Merge the changes into `main`. Open **Actions → Release → Run workflow** and select `main`.
+2. Choose the increment and channel. Leave **Dry run** checked for the first run. The summary shows the candidate version and coverage. The **crono-thermostat** artifact contains the ZIP tested in Home Assistant.
+3. Check that `main` still points to the commit you previewed. Run the workflow again with the same choices and **Dry run** unchecked. Each run builds and tests its own candidate.
+4. Follow the link in the summary, review the generated notes and click **Publish release**. Beta and RC drafts are marked as pre-releases.
+
+| Starting version | Increment | Channel | Result |
+| --- | --- | --- | --- |
+| `1.0.0` | `minor` | `stable` | `1.1.0` |
+| `1.0.0` | `minor` | `beta` | `1.1.0b1` |
+| `1.1.0b1` | `current` | `beta` | `1.1.0b2` |
+| `1.1.0b2` | `current` | `rc` | `1.1.0rc1` |
+| `1.1.0rc1` | `current` | `stable` | `1.1.0` |
+
+The workflow uses GitHub's automatic `GITHUB_TOKEN`. It needs permission to push the release commit to `main` and create the tag. A dry run only has read access. If `main` advances during the build, the atomic push fails and leaves the tag untouched. If only the draft step fails after the push, use **Re-run failed jobs** on that run to reuse the tested ZIP.
+
+### Release from a local checkout
+
 1. Merge reviewed changes into `main`. Use a clean checkout tracking the remote `main` and activate the Python environment above. Limit release tags to maintainers. The direct release flow requires permission to push the release commit to `main`.
 2. Run `npm run release:preview` to see the choices without writing files, creating tags or pushing. For a specific preview, try `npm run release:preview -- --preRelease=beta`.
 3. Run `npm run release` and choose the next version. The checks run before the version changes. The plugin updates the manifest, refreshes the measured coverage badge and builds the ZIP. Inspect the changes, then confirm the commit, annotated tag and push. The atomic push includes reachable annotated tags, so check for unrelated unpublished tags first.
