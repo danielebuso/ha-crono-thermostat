@@ -123,6 +123,14 @@ def check(url, restart):
     def current():
         return state("climate.soggiorno")["attributes"].get("temperature")
 
+    def adjust_thermostat(temperature):
+        request(
+            "/api/services/climate/set_temperature",
+            {"entity_id": "climate.soggiorno", "temperature": temperature},
+        )
+        wait_for(lambda: current() == temperature)
+        wait_for(lambda: data()["mode"] == "manual" and data()["target"] == temperature)
+
     assert not data()["control"]
     reject("set_mode", mode="off")
     reject("set_program", week=[{"00:00": "t2"}] * 6)
@@ -138,14 +146,13 @@ def check(url, restart):
     assert current() == 20.5
     options(True)
     wait_for(lambda: current() == 19)
-    request(
-        "/api/services/climate/set_temperature",
-        {"entity_id": "climate.soggiorno", "temperature": 23},
-    )
-    wait_for(lambda: data()["mode"] == "manual" and data()["target"] == 23)
+    adjust_thermostat(23)
     assert data()["until"] is None
     call("set_program", week=[{"00:00": "t2", "10:00": "t3"}] * 7)
-    assert data()["until"]
+    next_change = data()["until"]
+    assert next_change
+    adjust_thermostat(23.5)
+    assert data()["until"] == next_change
     call("set_mode", mode="program")
     call("set_program", week=[{"00:00": "t2"}] * 7)
     assert current() == 19
@@ -164,19 +171,26 @@ def check(url, restart):
     print("Unavailable thermostat and recovery OK")
     call("set_mode", mode="manual", duration="2", temperature=21.5)
     assert current() == 21.5
-    deadline = state("sensor.crono_soggiorno")["attributes"]["until"]
+    deadline = data()["until"]
+    assert deadline
     call("set_mode", mode="manual", duration="keep", temperature=22)
     assert current() == 22
+    adjust_thermostat(22.5)
+    assert data()["until"] == deadline
     url = restart()
-    wait_for(lambda: data().get("mode") == "manual" and current() == 22, timeout=90)
+    wait_for(lambda: data().get("mode") == "manual" and current() == 22.5, timeout=90)
+    assert data()["target"] == 22.5
     print("HA restart with an active hold OK")
-    assert deadline
-    assert state("sensor.crono_soggiorno")["attributes"]["until"] == deadline
+    assert data()["until"] == deadline
     call("set_mode", mode="manual", duration="hold", temperature=20)
     call("set_mode", mode="manual", duration="keep", temperature=19.5)
     assert current() == 19.5
-    assert state("sensor.crono_soggiorno")["attributes"]["until"] is None
-    print("Manual temperature adjustments preserve timed and indefinite holds")
+    adjust_thermostat(18.5)
+    call("set_program", week=[{"00:00": "t2", "10:00": "t3"}] * 7)
+    assert data()["until"] is None
+    assert current() == 18.5
+    call("set_program", week=[{"00:00": "t2"}] * 7)
+    print("Card and thermostat adjustments preserve timed and indefinite holds")
     call("set_mode", mode="away")
     reject("set_mode", mode="manual", duration="keep", temperature=20)
     reject("set_mode", mode="away", duration="keep")

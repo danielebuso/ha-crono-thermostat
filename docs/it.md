@@ -89,9 +89,12 @@ Per aggiornare Crono, sostituisci la cartella dell’integrazione. Riavvia Home 
 
 Dal menu delle modalità, **Manuale** mantiene per un’ora la temperatura indicata. Tocca l’orario di fine per scegliere **Fino alla prossima fascia**, **Fino alla riattivazione** oppure una durata di 1, 2 o 4 ore. Le ore si contano da quando tocchi **Applica**.
 
-Puoi cambiare la temperatura anche dal termostato a parete. In **Programma**, Crono mantiene il nuovo valore fino al prossimo cambio di livello. Se usi lo stesso livello tutta la settimana, tocca **Riprendi** per tornare al programma.
+Puoi regolare la temperatura anche dal termostato a parete o dalla sua scheda in Home Assistant.
 
-Crono riconosce la modifica a parete quando il termostato, in modalità riscaldamento, comunica prima la temperatura prevista dal programma e poi il nuovo valore.
+- In **Programma**, Crono mantiene il nuovo valore fino al prossimo cambio di livello. Se usi lo stesso livello tutta la settimana, tocca **Riprendi** per tornare al programma.
+- In **Manuale**, Crono aggiorna la temperatura e mantiene l’orario di fine. Se hai scelto **Fino alla riattivazione**, la modalità resta attiva finché non tocchi **Riprendi**.
+
+Perché Crono riconosca la modifica, il termostato deve essere in modalità riscaldamento e comunicare prima la temperatura impostata da Crono e poi il nuovo valore.
 
 ## Riavvio e disattivazione
 

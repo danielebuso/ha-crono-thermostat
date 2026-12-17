@@ -7,7 +7,8 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
 sys.path.insert(0, "/config")
-from homeassistant.core import HomeAssistant
+from homeassistant.components.climate import ClimateEntityFeature
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_point_in_utc_time
 
@@ -66,6 +67,44 @@ class TestZone(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(self.zone.data["preset"], "t3")
         self.zone.apply_target.assert_awaited_with(20.5)
+
+    async def test_external_adjustment_neither_echoes_nor_revives_a_hold(self):
+        attrs = {
+            "hvac_modes": ["heat", "off"],
+            "supported_features": ClimateEntityFeature.TARGET_TEMPERATURE,
+        }
+
+        def thermostat(target):
+            return State("climate.test", "heat", {**attrs, "temperature": target})
+
+        deadline = datetime.now(UTC) + timedelta(hours=1)
+        hold = {
+            "mode": "manual",
+            "duration": "1",
+            "temperature": 20,
+            "until": deadline.isoformat(),
+        }
+        self.entry.data["override"] = hold
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        await self.zone.refresh_zone(apply=False)
+        old, new = thermostat(20), thermostat(21)
+        self.zone.source_state = Mock(return_value=new)
+        await self.zone.source_changed(Mock(data={"old_state": old, "new_state": new}))
+        self.assertEqual(self.zone.data["target"], 21)
+        self.assertEqual(self.entry.data["override"], {**hold, "temperature": 21})
+        self.zone.apply_target.assert_not_awaited()
+
+        # A late report can arrive before the expiry callback runs.
+        late = thermostat(22)
+        self.zone.source_state.return_value = late
+        self.zone.save.reset_mock()
+        with patch.object(coordinator, "dt_util") as dt:
+            dt.now.return_value = deadline
+            await self.zone.source_changed(
+                Mock(data={"old_state": new, "new_state": late})
+            )
+        self.zone.save.assert_not_called()
+        self.zone.apply_target.assert_not_awaited()
 
     async def test_failed_command_clears_after_recovery(self):
         self.zone.apply_target.side_effect = HomeAssistantError("test")

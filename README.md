@@ -86,9 +86,12 @@ For an update, replace the integration directory. Restart Home Assistant and rel
 
 Choose **Manual** from the mode menu to use the temperature shown there for one hour. Tap the end time to choose **Until next change**, **Until resumed** or a hold of 1, 2 or 4 hours. Timed holds start when you tap **Apply**.
 
-In **Schedule** mode, you can also turn the temperature up or down at the wall. Crono keeps that setting until the next preset change. If the same preset runs all week, tap **Resume** to end the hold.
+You can also adjust the temperature on the thermostat or its own Home Assistant card.
 
-Crono detects a change at the wall when the thermostat reports the scheduled temperature first and then the new setting while still in heating mode.
+- In **Schedule**, the new temperature holds until the next preset change. If the same preset runs all week, tap **Resume** to end the hold.
+- In **Manual**, Crono updates the temperature and keeps the original end time. **Until resumed** stays in effect until you tap **Resume**.
+
+The thermostat needs to be in heating mode and report Crono’s previous target before it reports the new setting.
 
 ## Restarting Home Assistant or disabling control
 
