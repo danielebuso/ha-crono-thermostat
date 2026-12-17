@@ -21,11 +21,16 @@ export function nextVersion(current, increment, stage) {
   const latest = asSemver(current);
   if (stage && !["beta", "rc"].includes(stage))
     throw new Error("Use beta or rc");
+  if (increment === "current") {
+    if (!semver.prerelease(latest))
+      throw new Error("Choose patch, minor or major to start a new release");
+    increment = stage ? "prerelease" : "patch";
+  }
   if (
     increment &&
     !["patch", "minor", "major", "prerelease"].includes(increment)
   )
-    throw new Error("Choose patch, minor, major or prerelease");
+    throw new Error("Choose patch, minor, major, current or prerelease");
   let kind = increment || "prerelease";
   if (stage && kind !== "prerelease") kind = "pre" + kind;
   const id = stage || semver.prerelease(latest)?.[0] || "beta";
