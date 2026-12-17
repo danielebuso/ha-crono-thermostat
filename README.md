@@ -33,7 +33,7 @@
 
 In the example above, two taps on **+** raise the living room thermostat from 19 to 20 °C until 17:05. The bedroom stays at 17 °C.
 
-In **Schedule** mode, the first tap on **+** or **−** starts a one-hour hold. Further taps change the temperature without restarting the timer. Tap **Until…** to change the end time, or **Resume** to return to the schedule.
+In **Schedule** mode, tap **+** or **−** to change the temperature for one hour. Each adjustment restarts the hour. Tap **Until…** to choose a duration, or **Resume** to return to the schedule.
 
 ## Weekly schedule
 
@@ -84,12 +84,11 @@ For an update, replace the integration directory. Restart Home Assistant and rel
 
 ## Manual changes
 
-Choose **Manual** from the mode menu to use the temperature shown there for one hour. Tap the end time to choose **Until next change**, **Until resumed** or a hold of 1, 2 or 4 hours. Timed holds start when you tap **Apply**.
+Choose **Manual** from the mode menu to hold the displayed temperature for an hour. You can also start a hold from **Schedule** by changing the target on the thermostat, its Home Assistant card or the Crono card.
 
-You can also adjust the temperature on the thermostat or its own Home Assistant card.
+By default, the schedule resumes one hour after your last adjustment. If you turn the temperature up at 17:00 and lower it at 17:55, Crono resumes the schedule at 18:55.
 
-- In **Schedule**, changing the temperature starts a one-hour hold, just like tapping **+** or **−** in Crono. When the hour ends, Crono applies the preset scheduled for that time.
-- In **Manual**, Crono updates the temperature and keeps the original end time. **Until resumed** stays in effect until you tap **Resume**.
+To set a fixed end time, tap **Until…** and choose **1 hour**, **2 hours** or **4 hours**. The timer starts when you tap **Apply**. Further adjustments keep that deadline, even if you chose **1 hour**. They also respect **Until next change** and **Until resumed**.
 
 The thermostat needs to be in heating mode and report Crono’s previous target before it reports the new setting.
 
@@ -105,7 +104,7 @@ If you disable control, the zone returns to **Preview** and the thermostat keeps
 Each zone has a sensor with the attributes `control`, `mode`, `target` and `until`. Pass the thermostat’s original `climate` entity in the `climate` field of either action.
 
 - `crono_thermostat.set_program` saves the weekly schedule, the temperature presets or both.
-- `crono_thermostat.set_mode` changes the mode. To adjust an active manual hold without changing its end time, send `mode: manual`, `duration: keep` and the new `temperature`. Crono rejects the change if the hold has ended.
+- `crono_thermostat.set_mode` changes the mode. With `mode: manual` and a `temperature`, use `duration: auto` to start the default one-hour hold. Use `duration: adjust` to change the target using the same rules as the card, or `duration: keep` to leave the deadline unchanged. Both `adjust` and `keep` require an active hold.
 
 ## Removal and support
 

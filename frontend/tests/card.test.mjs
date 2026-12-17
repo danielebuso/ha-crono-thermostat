@@ -38,7 +38,7 @@ async function dashboard(t, options = {}) {
       step = 0.5,
       low = 5,
       high = 30,
-      delay = false,
+      delayCall = 0,
     }) => {
       await customElements.whenDefined("crono-thermostat-card");
       const card = document.createElement("crono-thermostat-card");
@@ -69,11 +69,12 @@ async function dashboard(t, options = {}) {
       };
       async function callService(domain, service, data) {
         window.calls.push({ domain, service, ...structuredClone(data) });
-        if (delay && window.calls.length === 1)
+        if (window.calls.length === delayCall)
           await new Promise((resolve) => {
             window.finish = resolve;
           });
         if (service === "set_mode") {
+          const changed = data.temperature !== zone.target;
           zone.mode = data.mode;
           zone.target =
             data.mode === "off"
@@ -82,11 +83,15 @@ async function dashboard(t, options = {}) {
                 ? zone.levels.away
                 : (data.temperature ?? 19);
           source.temperature = zone.target;
-          if (data.duration !== "keep")
-            zone.until =
-              data.duration === "1"
-                ? new Date(Date.now() + 3600000).toISOString()
-                : null;
+          if (data.duration !== "adjust") zone.duration = data.duration;
+          if (data.duration === "auto" || (changed && zone.duration === "auto"))
+            zone.until = new Date(Date.now() + 3600000).toISOString();
+          else if (["1", "2", "4"].includes(data.duration))
+            zone.until = new Date(
+              Date.now() + Number(data.duration) * 3600000,
+            ).toISOString();
+          else if (data.mode !== "manual" || data.duration === "hold")
+            zone.until = null;
         }
         refresh();
       }
@@ -108,6 +113,12 @@ async function dashboard(t, options = {}) {
           callService,
         };
       }
+      window.reportTemperature = (temperature, until = zone.until) => {
+        source.temperature = temperature;
+        zone.target = temperature;
+        zone.until = until;
+        refresh();
+      };
       refresh();
       document.body.append(card);
     },
@@ -119,44 +130,153 @@ async function dashboard(t, options = {}) {
   return { page, button, click, last };
 }
 
-test("a boost starts once and a second tap keeps its deadline", async (t) => {
+test("the card distinguishes a default hold from an explicit one-hour choice", async (t) => {
   const { page, click, last } = await dashboard(t);
+  await page.clock.setFixedTime(new Date("2026-01-05T16:00:00Z"));
   await click("Alza");
   assert.deepEqual(await last(), {
     domain: "crono_thermostat",
     service: "set_mode",
     climate: "climate.test",
     mode: "manual",
-    duration: "1",
+    duration: "auto",
     temperature: 19.5,
   });
+  const until = page.locator(".when");
+  assert.match(await until.innerText(), /18:00/);
+  await page.clock.setFixedTime(new Date("2026-01-05T16:55:00Z"));
   await click("Alza");
-  assert.equal((await last()).duration, "keep");
+  assert.equal((await last()).duration, "adjust");
   assert.equal((await last()).temperature, 20);
+  assert.match(await until.innerText(), /18:55/);
   assert.match(await page.locator(".state").innerText(), /In attesa/);
-  await page.locator(".when").click();
-  await page.locator("button.opt").filter({ hasText: "2 ore" }).click();
+  await until.click();
+  await page.locator("button.opt").filter({ hasText: "1 ora" }).click();
   await click("Applica");
-  assert.equal((await last()).duration, "2");
+  assert.equal((await last()).duration, "1");
+  await page.clock.setFixedTime(new Date("2026-01-05T17:10:00Z"));
+  await click("Abbassa");
+  assert.equal((await last()).duration, "adjust");
+  assert.match(await until.innerText(), /18:55/);
   await click("Riprendi");
   assert.equal((await last()).mode, "program");
 });
 
-test("rapid taps coalesce while HA is still processing the first request", async (t) => {
-  const { page, click } = await dashboard(t, { delay: true });
-  for (let n = 0; n < 3; n++) await click("Alza");
-  await page.evaluate(() => window.finish());
-  await page.waitForFunction(() => window.calls.length === 2);
-  assert.deepEqual(
-    await page.evaluate(() =>
-      window.calls.map((c) => [c.temperature, c.duration]),
-    ),
-    [
-      [19.5, "1"],
-      [20.5, "keep"],
-    ],
-  );
+test("the manual dialog follows the same timer until a duration is chosen", async (t) => {
+  const { page, click, last } = await dashboard(t);
+  await page.clock.setFixedTime(new Date("2026-01-05T16:00:00Z"));
+  await page.locator("ha-card .mode").click();
+  await page.locator(".modepick").filter({ hasText: "Manuale" }).click();
+  assert.equal((await last()).duration, "auto");
+  await page.clock.setFixedTime(new Date("2026-01-05T16:05:00Z"));
+  const until = page.locator(".when");
+  const selected = page.locator('.opt[aria-pressed="true"]');
+  const dialog = page.getByRole("dialog");
+  await until.click();
+  assert.equal(await selected.innerText(), "Fino alle 18:00");
+  await dialog.getByRole("button", { name: "Alza" }).click();
+  assert.equal(await selected.innerText(), "Fino alle 18:05");
+  assert.match(await until.innerText(), /18:00/);
+  await dialog.getByRole("button", { name: "Abbassa" }).click();
+  assert.equal(await selected.innerText(), "Fino alle 18:00");
+  await dialog.getByRole("button", { name: "Alza" }).click();
+  await click("Applica");
+  assert.equal((await last()).duration, "adjust");
+  assert.match(await until.innerText(), /18:05/);
+  await until.click();
+  await click("2 ore");
+  await click("Applica");
+  assert.equal((await last()).duration, "2");
+  assert.match(await until.innerText(), /19:05/);
+  await page.clock.setFixedTime(new Date("2026-01-05T16:10:00Z"));
+  await until.click();
+  await dialog.getByRole("button", { name: "Abbassa" }).click();
+  assert.equal(await selected.innerText(), "Fino alle 19:05");
 });
+
+test("changing only the duration keeps the latest thermostat temperature", async (t) => {
+  const { page, click, last } = await dashboard(t);
+  await page.clock.setFixedTime(new Date("2026-01-05T16:00:00Z"));
+  await click("Alza");
+  await page.locator(".when").click();
+  await click("2 ore");
+  await page.clock.setFixedTime(new Date("2026-01-05T16:05:00Z"));
+  await page.evaluate(() =>
+    window.reportTemperature(21.5, "2026-01-05T17:05:00Z"),
+  );
+  assert.equal(await page.locator("dialog .temp").innerText(), "21,5°C");
+  assert.equal(await page.evaluate(() => window.calls.length), 1);
+  await click("Applica");
+  assert.equal((await last()).temperature, 21.5);
+  assert.equal((await last()).duration, "2");
+});
+
+test("a thermostat update preserves a temperature edited in the open dialog", async (t) => {
+  const { page, click, last } = await dashboard(t);
+  await click("Alza");
+  const until = page.locator(".when");
+  await until.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Alza" }).click();
+  await page.evaluate(() => window.reportTemperature(21.5));
+  assert.equal(await page.locator("dialog .temp").innerText(), "20,0°C");
+  await click("Applica");
+  assert.equal((await last()).temperature, 20);
+  assert.equal((await last()).duration, "adjust");
+
+  await until.click();
+  await page.evaluate(() => window.reportTemperature(22));
+  assert.equal(await page.locator("dialog .temp").innerText(), "22,0°C");
+});
+
+test("the manual preview can cross midnight without changing the saved hold", async (t) => {
+  const { page, click } = await dashboard(t);
+  await page.clock.setFixedTime(new Date("2026-01-05T21:55:00Z"));
+  await click("Alza");
+  await page.clock.setFixedTime(new Date("2026-01-05T22:05:00Z"));
+  const until = page.locator(".when");
+  await until.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Alza" }).click();
+  assert.equal(
+    await page.locator('.opt[aria-pressed="true"]').innerText(),
+    "Fino a domani 00:05",
+  );
+  await click("Annulla");
+  assert.match(await until.innerText(), /23:55/);
+  assert.equal(await page.evaluate(() => window.calls.length), 1);
+});
+
+for (const delayCall of [1, 2]) {
+  const action = delayCall === 1 ? "starting" : "renewing";
+  test(`rapid taps coalesce while ${action} a hold`, async (t) => {
+    const { page, click } = await dashboard(t, { delayCall });
+    if (delayCall === 2) {
+      await page.clock.setFixedTime(new Date("2026-01-05T16:00:00Z"));
+      await click("Alza");
+      await page.clock.setFixedTime(new Date("2026-01-05T16:05:00Z"));
+    }
+    for (let n = 0; n < 3; n++) await click("Alza");
+    await page.evaluate(() => window.finish());
+    await page.waitForFunction(
+      (count) => window.calls.length === count,
+      delayCall + 1,
+    );
+    assert.deepEqual(
+      await page.evaluate(() =>
+        window.calls.map((c) => [c.temperature, c.duration]),
+      ),
+      delayCall === 1
+        ? [
+            [19.5, "auto"],
+            [20.5, "adjust"],
+          ]
+        : [
+            [19.5, "auto"],
+            [20, "adjust"],
+            [21, "adjust"],
+          ],
+    );
+  });
+}
 
 test("Away and Off have no temperature buttons and can be resumed", async (t) => {
   const { page, button, click, last } = await dashboard(t);

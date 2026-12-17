@@ -67,21 +67,28 @@ def next_change(week, local):
 
 
 def manual_override(week, local, temperature, duration, current=None):
-    """Create a hold or adjust the temperature without restarting its clock."""
+    """Start a hold or adjust an active one according to its saved duration."""
     now = local.astimezone(UTC)
-    if duration == "keep":
+    if duration in ("adjust", "keep"):
         if not current or current.get("mode") != "manual":
             raise ValueError("No active manual hold")
         until = current.get("until")
         if until and datetime.fromisoformat(until) <= now:
             raise ValueError("Manual hold has expired")
-        return {**current, "temperature": temperature}
+        # "1" is a fixed hour, including holds saved before automatic renewal.
+        if (
+            duration == "keep"
+            or current.get("duration") != "auto"
+            or current["temperature"] == temperature
+        ):
+            return {**current, "temperature": temperature}
+        duration = "auto"
 
     until = None
     if duration == "next":
         until = next_change(week, local)
     elif duration != "hold":
-        until = now + timedelta(hours=int(duration))
+        until = now + timedelta(hours=1 if duration == "auto" else int(duration))
     return {
         "mode": "manual",
         "temperature": temperature,

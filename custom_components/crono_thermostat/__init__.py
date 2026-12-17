@@ -55,7 +55,7 @@ async def async_setup(hass, config):
                 vol.Required("climate"): cv.entity_id,
                 vol.Required("mode"): vol.In(["program", "manual", "away", "off"]),
                 vol.Optional("duration"): vol.In(
-                    ["next", "1", "2", "4", "hold", "keep"]
+                    ["next", "1", "2", "4", "hold", "keep", "auto", "adjust"]
                 ),
                 vol.Optional("temperature"): vol.Coerce(float),
             }

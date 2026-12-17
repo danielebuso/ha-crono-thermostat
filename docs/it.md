@@ -29,7 +29,7 @@
 
 Nell’esempio, due tocchi su **+** portano la temperatura impostata in soggiorno da 19 a 20 °C fino alle 17:05. La camera resta a 17 °C.
 
-Dal programma, il primo tocco su **+** o **−** attiva **Manuale** per un’ora. Puoi regolare di nuovo la temperatura senza far ripartire il timer. Tocca **Fino alle…** per cambiare l’orario di fine o **Riprendi** per tornare al programma.
+In **Programma**, tocca **+** o **−** per cambiare la temperatura per un’ora. A ogni modifica il timer riparte. Tocca **Fino alle…** per scegliere una durata o **Riprendi** per tornare al programma.
 
 ## Programma settimanale
 
@@ -87,12 +87,11 @@ Per aggiornare Crono, sostituisci la cartella dell’integrazione. Riavvia Home 
 
 ## Modifiche manuali
 
-Dal menu delle modalità, **Manuale** mantiene per un’ora la temperatura indicata. Tocca l’orario di fine per scegliere **Fino alla prossima fascia**, **Fino alla riattivazione** oppure una durata di 1, 2 o 4 ore. Le ore si contano da quando tocchi **Applica**.
+Dal menu delle modalità, **Manuale** mantiene per un’ora la temperatura indicata. Puoi attivarlo anche da **Programma** regolando la temperatura sul termostato a parete, sulla sua scheda in Home Assistant o sulla scheda di Crono.
 
-Puoi regolare la temperatura anche dal termostato a parete o dalla sua scheda in Home Assistant.
+Di norma, Crono riprende il programma un’ora dopo l’ultima modifica. Se alzi la temperatura alle 17:00 e la abbassi alle 17:55, il programma riprende alle 18:55.
 
-- In **Programma**, la modifica attiva il **Manuale** per un’ora, come quando tocchi **+** o **−** in Crono. Alla scadenza, Crono applica la fascia in corso.
-- In **Manuale**, Crono aggiorna la temperatura e mantiene l’orario di fine. Se hai scelto **Fino alla riattivazione**, la modalità resta attiva finché non tocchi **Riprendi**.
+Per fissare l’orario di fine, tocca **Fino alle…** e scegli **1 ora**, **2 ore** o **4 ore**. Il timer parte quando tocchi **Applica**. Le regolazioni successive lasciano invariata la scadenza, anche se hai scelto **1 ora**. Crono rispetta anche le opzioni **Fino alla prossima fascia** e **Fino alla riattivazione**.
 
 Perché Crono riconosca la modifica, il termostato deve essere in modalità riscaldamento e comunicare prima la temperatura impostata da Crono e poi il nuovo valore.
 
@@ -107,7 +106,7 @@ Se disattivi il controllo, la zona torna in **Anteprima** e il termostato mantie
 Ogni zona ha un sensore con gli attributi `control`, `mode`, `target` e `until`. Nel campo `climate` di entrambe le azioni indica l’entità `climate` del termostato.
 
 - `crono_thermostat.set_program` salva il programma settimanale, le temperature o entrambi.
-- `crono_thermostat.set_mode` cambia modalità. Per regolare la temperatura in Manuale senza spostare l’orario di fine, usa `mode: manual`, `duration: keep` e il nuovo valore di `temperature`. Se la modalità manuale è già terminata, Crono rifiuta la modifica.
+- `crono_thermostat.set_mode` cambia modalità. Per avviare il timer di un’ora, indica `mode: manual`, `duration: auto` e la temperatura desiderata in `temperature`. Se il Manuale è già attivo, usa `duration: adjust` per regolare la temperatura come sulla scheda o `duration: keep` per lasciare invariata la scadenza.
 
 ## Rimozione e assistenza
 
