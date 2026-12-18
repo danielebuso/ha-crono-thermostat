@@ -176,8 +176,7 @@ var L=globalThis,N=L.ShadowRoot&&(L.ShadyCSS===void 0||L.ShadyCSS.nativeShadow)&
   }
   .ambient {
     display: grid;
-    align-self: center;
-    grid-template-rows: 23px 52px;
+    grid-template-rows: 23px 48px;
     align-items: center;
   }
   .sub {
