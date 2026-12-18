@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="https://github.com/danielebuso/ha-crono-thermostat/actions/workflows/checks.yml"><img src="https://github.com/danielebuso/ha-crono-thermostat/actions/workflows/checks.yml/badge.svg?branch=main&amp;event=push" alt="Build and tests"></a>&nbsp;<a href="https://github.com/danielebuso/ha-crono-thermostat/releases"><img src="https://img.shields.io/github/v/release/danielebuso/ha-crono-thermostat?include_prereleases&amp;label=release" alt="Latest release, including pre-releases"></a>
-  <a href="dev/README.md#build-and-test"><img src="docs/media/coverage.svg" alt="Python test coverage"></a>&nbsp;<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-087eb4" alt="MIT license"></a>
+  <a href="dev/README.md#build-and-test"><img src="https://github.com/danielebuso/ha-crono-thermostat/releases/latest/download/coverage.svg" alt="Python test coverage of the latest stable release"></a>&nbsp;<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-087eb4" alt="MIT license"></a>
 </p>
 <!-- ha-marketplace:exclude-end -->
 
@@ -66,7 +66,7 @@ Crono supports heating only. You can set it up from the dashboard and integratio
 <details>
 <summary>Manual installation or update</summary>
 
-Extract the installation ZIP into your Home Assistant configuration directory. If you downloaded the source code, copy only `custom_components/crono_thermostat` into `custom_components`. In either case, check that `custom_components/crono_thermostat/manifest.json` exists.
+Download `crono-thermostat-<version>.zip` from [Releases](https://github.com/danielebuso/ha-crono-thermostat/releases) and extract it into your Home Assistant configuration directory. Check that `custom_components/crono_thermostat/manifest.json` exists. The Marketplace uses the `crono_thermostat.zip` archive.
 
 For an update, replace the integration directory. Restart Home Assistant and reload the dashboard. Your rooms, schedules and cards stay in place.
 

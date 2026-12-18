@@ -6,21 +6,18 @@
     "requireBranch": "main",
     "requireCleanWorkingDir": true,
     "requireUpstream": true,
-    "commitMessage": "Release ${cronoVersion}",
+    "commit": false,
+    "push": false,
     "tagName": "${cronoVersion}",
     "tagAnnotation": "Crono Thermostat ${cronoVersion}",
-    "tagMatch": "[0-9]*",
-    "pushArgs": ["--atomic", "--follow-tags"]
+    "tagMatch": "[0-9]*"
   },
   "plugins": {
     "./dev/release.mjs": {}
   },
   "hooks": {
-    "before:bump": "npm run check",
-    "after:bump": [
-      "python3 dev/package.py --check-tag ${cronoVersion}",
-      "python3 dev/coverage_badge.py",
-      "python3 dev/package.py"
-    ]
+    "before:init": "git fetch origin --tags",
+    "after:bump": "CRONO_VERSION=${cronoVersion} npm run check",
+    "before:git:release": "test \"$(git rev-parse HEAD)\" = \"$(git ls-remote --exit-code origin refs/heads/main | cut -f1)\""
   }
 }

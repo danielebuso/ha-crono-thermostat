@@ -15,7 +15,7 @@ on:
         default: stable
         options: [stable, beta, rc]
       dry_run:
-        description: Dry run (test the ZIP without pushing or creating a draft)
+        description: Dry run (test both ZIPs without pushing or creating a draft)
         type: boolean
         default: true
   push:
@@ -46,7 +46,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           echo "## Crono Thermostat $VERSION · Dry run" >> "$GITHUB_STEP_SUMMARY"
-          echo "All checks passed. Download the tested ZIP from the run artifacts. No commit, tag or draft was created." >> "$GITHUB_STEP_SUMMARY"
+          echo "All checks passed. Download the tested ZIPs from the run artifacts. No tag or draft was created." >> "$GITHUB_STEP_SUMMARY"
 
   push:
     needs: build
@@ -59,26 +59,20 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: crono-thermostat
-          path: dist
-      - name: Commit the tested version and push the annotated tag
+      - name: Tag the tested commit on main
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((b|rc)[0-9]+)?$ ]]
-          manifest=custom_components/crono_thermostat/manifest.json
-          unzip -p "dist/crono-thermostat-$VERSION.zip" "$manifest" > "$manifest"
-          jq -e --arg version "$VERSION" '.version == $version' "$manifest"
-          cp dist/coverage.svg docs/media/coverage.svg
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((b|rc)[0-9]+)?$ ]] || exit 1
+          [[ "$VERSION" != 0.0.0 ]] || exit 1
+          if [[ "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "::error::main changed during testing. Start a new release run."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "$manifest" docs/media/coverage.svg
-          git commit -m "Release $VERSION"
-          git tag -a "$VERSION" -m "Crono Thermostat $VERSION"
-          # A concurrent change to main must also prevent the tag from being pushed.
-          git push --atomic origin HEAD:refs/heads/main "refs/tags/$VERSION"
+          git tag -a "$VERSION" "$GITHUB_SHA" -m "Crono Thermostat $VERSION"
+          git push --no-follow-tags origin "refs/tags/$VERSION"
 
   draft:
     needs: [build, push]
@@ -95,17 +89,18 @@ jobs:
         with:
           name: crono-thermostat
           path: dist
-      - name: Create a draft from the tested ZIP
+      - name: Create a draft from the tested ZIPs
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           archive="dist/crono-thermostat-$VERSION.zip"
-          test -f "$archive"
+          unzip -p dist/crono_thermostat.zip manifest.json | jq -e --arg version "$VERSION" '.version == $version'
+          unzip -p "$archive" custom_components/crono_thermostat/manifest.json | jq -e --arg version "$VERSION" '.version == $version'
           flags=(--verify-tag --draft --generate-notes)
           if [[ "$VERSION" =~ (b|rc)[0-9]+$ ]]; then
             flags+=(--prerelease)
           fi
-          url=$(gh release create "$VERSION" "$archive" "${flags[@]}" --title "Crono Thermostat $VERSION")
+          url=$(gh release create "$VERSION" dist/crono_thermostat.zip "$archive" dist/coverage.svg "${flags[@]}" --title "Crono Thermostat $VERSION")
           echo "## [Review Crono Thermostat $VERSION]($url)" >> "$GITHUB_STEP_SUMMARY"

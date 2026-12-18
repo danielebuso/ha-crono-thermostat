@@ -13,7 +13,16 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from package import ROOT, build
+from package import (
+    DEVELOPMENT,
+    DIST,
+    MARKETPLACE,
+    PACKAGE,
+    ROOT,
+    build,
+    verify,
+    version,
+)
 
 
 def docker(*args):
@@ -307,6 +316,45 @@ def coverage_args(directory):
     ]
 
 
+def check_marketplace(image, directory):
+    # 1.1.1 was the last release installed directly from the repository tree.
+    fixtures = directory / "fixtures"
+    fixtures.mkdir()
+    subprocess.run(
+        [
+            "git",
+            "archive",
+            "--format=zip",
+            "-o",
+            str(fixtures / "previous.zip"),
+            "1.1.1",
+            "hacs.json",
+            "custom_components/crono_thermostat",
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+    for source in (ROOT / "hacs.json", PACKAGE / "manifest.json", DIST / MARKETPLACE):
+        shutil.copy(source, fixtures)
+    print(
+        docker(
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "python3",
+            "-v",
+            f"{fixtures}:/fixtures:ro",
+            "-v",
+            f"{ROOT}/tests/ha_marketplace.py:/tests/ha_marketplace.py:ro",
+            image,
+            "/tests/ha_marketplace.py",
+            version(),
+        )
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--coverage", action="store_true")
@@ -316,7 +364,11 @@ def main():
     )
     with TemporaryDirectory() as tmp:
         directory = Path(tmp)
-        with ZipFile(build()) as bundle:
+        archive = build()
+        verify()
+        if version() != DEVELOPMENT:
+            check_marketplace(image, directory)
+        with ZipFile(archive) as bundle:
             bundle.extractall(directory)
         extra = coverage_args(directory) if args.coverage else []
         measure = (

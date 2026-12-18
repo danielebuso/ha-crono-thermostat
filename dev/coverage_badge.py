@@ -3,14 +3,14 @@
 from io import StringIO
 
 from coverage import Coverage
-from package import ROOT, version
+from package import DIST, version
 
 if __name__ == "__main__":
     coverage = Coverage()
     coverage.load()
     percent = round(coverage.report(file=StringIO()))
     label = f"Python coverage for Crono Thermostat {version()}: {percent}%"
-    badge = ROOT / "docs/media/coverage.svg"
+    badge = DIST / "coverage.svg"
     badge.write_text(f"""<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20" role="img" aria-label="{label}">
   <title>{label}</title>
   <clipPath id="frame"><rect width="100" height="20" rx="3"/></clipPath>
