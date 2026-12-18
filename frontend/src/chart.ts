@@ -2,6 +2,7 @@ import { html, nothing } from "lit";
 import { blocks, tone, type Day, type Preset, type localClock } from "./model";
 
 type Clock = ReturnType<typeof localClock>;
+const barLevels: Record<Preset, number> = { off: 0, t1: 1, t2: 2, t3: 3 };
 
 export function marker(today: Clock, label = true) {
   return html`<span class="needle"></span
@@ -14,7 +15,13 @@ export function graph(day: Day, today: Clock) {
     >
     <span class="span"
       ><span class="bars">
-        ${blocks(day).flatMap(({ size, preset }) => Array.from({ length: size }, () => html`<span class="bar" style=${"--tone:" + tone(preset) + ";--size:" + { off: 4, t1: 22, t2: 44, t3: 66 }[preset] + "px"}></span>`))}
+        ${blocks(day).flatMap(({ size, preset }) => {
+          const style = `--tone:${tone(preset)};--level:${barLevels[preset]}`;
+          return Array.from(
+            { length: size },
+            () => html`<span class="bar" style=${style}></span>`,
+          );
+        })}
         ${marker(today, false)}</span
       >${timeScale(today)}</span
     >

@@ -148,11 +148,12 @@ export const styles = css`
     padding: 0 var(--pad) 18px;
   }
   .readings {
-    margin: 20px 0 14px;
+    margin: 13px 0 2px;
     align-items: flex-start;
   }
   .ambient {
     display: grid;
+    align-self: center;
     grid-template-rows: 23px 52px;
     align-items: center;
   }
@@ -177,6 +178,9 @@ export const styles = css`
   .steps.locked {
     justify-content: center;
     background: var(--ha-base);
+  }
+  .meter .steps .round {
+    height: 100%;
   }
   .round {
     min-width: 44px;
@@ -232,12 +236,12 @@ export const styles = css`
     position: relative;
     display: grid;
     align-items: end;
-    min-height: 102px;
   }
   .chartbtn {
     display: flex;
     align-items: end;
-    height: 100%;
+    /* Leave room for the time marker inside the chart's tap area. */
+    padding-top: 14px;
     width: 100%;
     text-align: left;
   }
@@ -322,6 +326,7 @@ export const styles = css`
   }
 
   .graph {
+    --level-height: 19px;
     display: flex;
     align-items: flex-start;
     gap: 9px;
@@ -331,7 +336,7 @@ export const styles = css`
   }
   .graphlabels {
     display: grid;
-    grid-template-rows: repeat(3, 22px);
+    grid-template-rows: repeat(3, var(--level-height));
     align-items: center;
   }
   .span {
@@ -339,7 +344,7 @@ export const styles = css`
     min-width: 0;
   }
   .bars {
-    height: 66px;
+    height: calc(3 * var(--level-height));
     display: grid;
     grid-template-columns: repeat(48, minmax(0, 1fr));
     align-items: end;
@@ -347,11 +352,12 @@ export const styles = css`
     position: relative;
     background: repeating-linear-gradient(
       var(--ha-line) 0 1px,
-      transparent 1px 22px
+      transparent 1px var(--level-height)
     );
   }
   .bar {
-    height: var(--size);
+    height: calc(var(--level) * var(--level-height));
+    min-height: 4px;
     background: var(--tone);
     border-radius: 3px 3px 0 0;
   }
