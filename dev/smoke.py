@@ -131,6 +131,13 @@ def check(url, restart):
         wait_for(lambda: current() == temperature)
         wait_for(lambda: data()["mode"] == "manual" and data()["target"] == temperature)
 
+    def switch_thermostat(mode):
+        request(
+            "/api/services/climate/set_hvac_mode",
+            {"entity_id": "climate.soggiorno", "hvac_mode": mode},
+        )
+        wait_for(lambda: state("climate.soggiorno")["state"] == mode)
+
     assert not data()["control"]
     reject("set_mode", mode="off")
     reject("set_program", week=[{"00:00": "t2"}] * 6)
@@ -176,6 +183,33 @@ def check(url, restart):
     call("set_mode", mode="program")
     assert current() == 19
     print("External target change and rescheduling OK")
+
+    switch_thermostat("off")
+    wait_for(lambda: data()["mode"] == "off")
+    call("set_program", week=[{"00:00": "t3"}] * 7)
+    assert state("climate.soggiorno")["state"] == "off"
+    url = restart()
+    wait_for(
+        lambda: (
+            data().get("mode") == "off" and state("climate.soggiorno")["state"] == "off"
+        ),
+        timeout=90,
+    )
+    switch_thermostat("heat")
+    wait_for(lambda: data()["mode"] == "program" and current() == 20.5)
+    adjust_thermostat(22)
+    switch_thermostat("off")
+    wait_for(lambda: data()["mode"] == "off" and data()["until"] is None)
+    call("set_program", week=[{"00:00": "off"}] * 7)
+    switch_thermostat("heat")
+    wait_for(lambda: data()["mode"] == "manual" and data()["target"] == 22)
+    assert data()["duration"] == "auto" and data()["until"]
+    call("set_mode", mode="program")
+    assert data()["mode"] == "program" and state("climate.soggiorno")["state"] == "off"
+    call("set_program", week=[{"00:00": "t2"}] * 7)
+    wait_for(lambda: current() == 19 and state("climate.soggiorno")["state"] == "heat")
+    assert data()["mode"] == "program"
+    print("External Off survives restart, power on respects heating and Off periods")
 
     # Simulate lost feedback, then let the actual Generic Thermostat report again.
     request("/api/states/climate.soggiorno", {"state": "unavailable"})

@@ -68,15 +68,192 @@ class TestZone(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.zone.data["preset"], "t3")
         self.zone.apply_target.assert_awaited_with(20.5)
 
-    async def adjust_thermostat(self, previous, target):
+    def thermostat(self, mode, target, *, context=None, last_changed=None, **extra):
         attrs = {
             "hvac_modes": ["heat", "off"],
             "supported_features": ClimateEntityFeature.TARGET_TEMPERATURE,
+            "temperature": target,
+            **extra,
         }
-        old = State("climate.test", "heat", {**attrs, "temperature": previous})
-        new = State("climate.test", "heat", {**attrs, "temperature": target})
-        self.zone.source_state = Mock(return_value=new)
+        return State(
+            "climate.test", mode, attrs, context=context, last_changed=last_changed
+        )
+
+    async def report(self, old, new, *, current=None):
+        self.zone.source_state = Mock(return_value=current or new)
         await self.zone.source_changed(Mock(data={"old_state": old, "new_state": new}))
+
+    async def adjust_thermostat(self, previous, target):
+        await self.report(
+            self.thermostat("heat", previous), self.thermostat("heat", target)
+        )
+
+    async def test_external_off_cancels_the_hold_and_survives_the_next_period(self):
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        start = datetime(2026, 1, 5, 17, 20, tzinfo=UTC)
+        with patch.object(coordinator, "dt_util") as dt:
+            dt.now.return_value = start
+            await self.zone.refresh_zone(apply=False)
+            await self.report(self.thermostat("heat", 19), self.thermostat("off", None))
+            self.assertEqual(self.zone.data["mode"], "off")
+            self.zone.apply_target.assert_not_awaited()
+
+            await self.zone.set_mode("manual", 21, "auto")
+            self.zone.apply_target.reset_mock()
+            await self.report(self.thermostat("heat", 21), self.thermostat("off", 21))
+            self.assertEqual(self.entry.data["override"], {"mode": "off"})
+            self.assertIsNone(self.zone.data["until"])
+            self.zone.apply_target.assert_not_awaited()
+            for minutes in (10, 60):
+                dt.now.return_value = start + timedelta(minutes=minutes)
+                await self.zone.due(dt.now())
+                self.assertEqual(self.zone.data["mode"], "off")
+                self.zone.apply_target.assert_awaited_with(None)
+
+            await self.report(self.thermostat("off", 21), self.thermostat("heat", 21))
+            self.assertEqual(self.zone.data["mode"], "program")
+            self.assertIsNone(self.entry.data["override"])
+            self.zone.apply_target.assert_awaited_with(20.5)
+
+    async def test_external_on_during_scheduled_off_uses_the_thermostat_target(self):
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        self.entry.data["week"] = [{"00:00": "off"}] * 7
+        start = datetime(2026, 1, 5, 17, 20, tzinfo=UTC)
+        with patch.object(coordinator, "dt_util") as dt:
+            dt.now.return_value = start
+            await self.zone.refresh_zone(apply=False)
+            await self.report(self.thermostat("off", 19), self.thermostat("heat", 21))
+            self.assertEqual(self.zone.data["mode"], "manual")
+            self.assertEqual(self.zone.data["target"], 21)
+            self.assertEqual(self.zone.data["duration"], "auto")
+            self.assertEqual(
+                self.zone.data["until"], (start + timedelta(hours=1)).isoformat()
+            )
+            self.zone.apply_target.assert_not_awaited()
+            dt.now.return_value += timedelta(hours=1)
+            await self.zone.due(dt.now())
+            self.assertEqual(self.zone.data["mode"], "program")
+            self.zone.apply_target.assert_awaited_once_with(None)
+
+    async def test_scheduled_power_changes_are_not_overrides(self):
+        self.entry.data["week"] = [{"00:00": "t2", "17:30": "off", "21:30": "t1"}] * 7
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        with patch.object(coordinator, "dt_util") as dt:
+            dt.now.return_value = datetime(2026, 1, 5, 17, 30, tzinfo=UTC)
+            await self.zone.refresh_zone()
+            self.zone.apply_target.assert_awaited_with(None)
+            await self.report(self.thermostat("heat", 19), self.thermostat("off", 19))
+            dt.now.return_value = dt.now().replace(hour=21)
+            await self.zone.due(dt.now())
+            self.zone.apply_target.assert_awaited_with(17)
+            await self.report(self.thermostat("off", 19), self.thermostat("heat", 19))
+            await self.adjust_thermostat(19, 17)
+            self.zone.save.assert_not_called()
+            self.assertEqual(self.zone.data["mode"], "program")
+
+    async def test_wait_for_a_valid_target_after_external_on(self):
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        self.entry.data["week"] = [{"00:00": "off"}] * 7
+        self.entry.data["override"] = {"mode": "off"}
+        await self.zone.refresh_zone(apply=False)
+        with patch.object(coordinator, "async_call_later") as later:
+            await self.report(
+                self.thermostat("off", None), self.thermostat("heat", None)
+            )
+            await self.adjust_thermostat(None, 21.3)
+            later.assert_called_once()
+            self.zone.save.assert_not_called()
+            await self.adjust_thermostat(21.3, 21.5)
+            later.return_value.assert_called_once()
+            self.assertEqual(self.zone.data["mode"], "manual")
+            self.assertEqual(self.zone.data["target"], 21.5)
+            self.zone.apply_target.assert_not_awaited()
+
+    async def test_invalid_target_cannot_leave_heating_on_during_scheduled_off(self):
+        self.entry.data["week"] = [{"00:00": "off"}] * 7
+        await self.zone.refresh_zone(apply=False)
+        with patch.object(coordinator, "async_call_later") as later:
+            await self.report(self.thermostat("off", 19), self.thermostat("heat", 99))
+            self.zone.apply_target.assert_not_awaited()
+            self.assertEqual(later.call_args.args[1], 5)
+            await later.call_args.args[2](datetime.now(UTC))
+            self.zone.apply_target.assert_awaited_once_with(None)
+            self.assertEqual(self.zone.data["mode"], "program")
+
+    async def test_switching_back_off_cancels_the_wait_for_a_temperature(self):
+        self.entry.data["week"] = [{"00:00": "off"}] * 7
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        await self.zone.refresh_zone(apply=False)
+        off = self.thermostat("off", None)
+        on = self.thermostat("heat", None)
+        with patch.object(coordinator, "async_call_later") as later:
+            await self.report(off, on)
+            await self.report(on, off)
+            later.return_value.assert_called_once()
+            await later.call_args.args[2](datetime.now(UTC))
+            await self.report(off, self.thermostat("off", 21))
+            self.zone.save.assert_not_called()
+            self.zone.apply_target.assert_not_awaited()
+
+    async def test_newer_temperature_report_belongs_to_the_same_power_change(self):
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        self.entry.data["week"] = [{"00:00": "off"}] * 7
+        await self.zone.refresh_zone(apply=False)
+        on = self.thermostat("heat", None)
+        current = self.thermostat("heat", 21, last_changed=on.last_changed)
+        await self.report(self.thermostat("off", 19), on, current=current)
+        self.assertEqual(self.zone.data["target"], 21)
+        self.assertEqual(self.zone.data["mode"], "manual")
+        self.zone.apply_target.assert_not_awaited()
+
+    async def test_late_off_confirmation_after_resume_is_not_a_new_override(self):
+        self.entry.data["week"] = [{"00:00": "t2"}] * 7
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        heat = self.thermostat("heat", 19)
+        self.zone.source_state = Mock(return_value=heat)
+        del self.zone.apply_target
+        with patch.object(
+            self.zone.hass, "services", Mock(async_call=AsyncMock())
+        ) as services:
+            await self.zone.set_mode("off")
+            context = services.async_call.call_args.kwargs["context"]
+            await self.zone.set_mode("program")
+            off = self.thermostat("off", 19, context=context)
+            await self.report(heat, off)
+            self.assertEqual(self.zone.data["mode"], "program")
+            self.assertEqual(self.zone.data["target"], 19)
+            self.assertEqual(
+                [
+                    call.args[2].get("hvac_mode")
+                    for call in services.async_call.await_args_list
+                ],
+                ["off", "heat", None],
+            )
+
+    async def test_power_sync_ignores_preview_away_stale_events_and_recovery(self):
+        self.zone.save = Mock(side_effect=self.entry.data.update)
+        self.entry.data["week"] = [{"00:00": "t2"}] * 7
+        heat = self.thermostat("heat", 19)
+        off = self.thermostat("off", 19)
+        await self.zone.refresh_zone(apply=False)
+        await self.report(heat, self.thermostat("heat", 19, hvac_action="idle"))
+        await self.report(self.thermostat("cool", 19), off)
+        await self.report(heat, off, current=heat)
+        await self.report(self.thermostat("unavailable", None), off)
+        self.zone.apply_target.assert_awaited_once_with(19)
+        self.entry.data["override"] = {"mode": "off"}
+        await self.zone.refresh_zone(apply=False)
+        await self.adjust_thermostat(None, 21)
+        self.entry.data["override"] = None
+        await self.zone.refresh_zone(apply=False)
+        self.entry.options["control"] = False
+        await self.report(heat, off)
+        self.entry.options["control"] = True
+        self.entry.data["override"] = {"mode": "away"}
+        await self.zone.refresh_zone(apply=False)
+        await self.report(heat, off)
+        await self.report(off, heat)
+        self.zone.save.assert_not_called()
 
     async def test_default_hold_renews_across_a_preset_change(self):
         self.entry.data["week"] = [{"00:00": "t3", "07:00": "t2"}] * 7
