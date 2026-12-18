@@ -50,6 +50,6 @@ export function strip(
   >
     <span class="strip"
       >${blocks(day).map((b) => html`<span title=${b.start + " · " + temperature(b.preset)} style=${"flex:" + b.size + ";background:" + tone(b.preset)}></span>`)}</span
-    >${marker(today, label)}
+    >${index === today.day ? marker(today, label) : nothing}
   </span>`;
 }

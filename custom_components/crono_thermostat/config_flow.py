@@ -57,32 +57,60 @@ class CronoFlow(ConfigFlow, domain=DOMAIN):
 class ZoneOptions(OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
         entry = self.config_entry
+        registered = er.async_get(self.hass).async_get(entry.unique_id)
+        state = self.hass.states.get(registered.entity_id) if registered else None
+        available = compatible(self.hass, state)
+        saved = entry.data["levels"]
         errors = {}
         if user_input is not None:
-            registered = er.async_get(self.hass).async_get(entry.unique_id)
-            state = self.hass.states.get(registered.entity_id) if registered else None
-            if user_input["control"] and not compatible(self.hass, state):
+            control = user_input["control"]
+            away = user_input.get("away", saved["away"])
+            changed = away != saved["away"]
+            if (control or changed) and not available:
                 errors["base"] = "unsupported"
-            elif user_input["control"] and not all(
-                valid_temperature(value, limits(state))
-                for value in entry.data["levels"].values()
+            elif (control or changed) and not valid_temperature(away, limits(state)):
+                errors["away"] = "invalid_away"
+            elif control and not all(
+                valid_temperature(saved[key], limits(state))
+                for key in ("t1", "t2", "t3")
             ):
                 errors["base"] = "limits"
             else:
-                if not user_input["control"] and entry.data.get("override"):
-                    self.hass.config_entries.async_update_entry(
-                        entry, data={**entry.data, "override": None}
+                data = {**entry.data, "levels": {**saved, "away": away}}
+                if not control:
+                    data["override"] = None
+                self.hass.config_entries.async_update_entry(entry, data=data)
+                # Only changes to control trigger OptionsFlowWithReload.
+                zone = getattr(entry, "runtime_data", None)
+                if changed and control == entry.options["control"] and zone is not None:
+                    await zone.refresh_zone()
+                return self.async_create_entry(title="", data={"control": control})
+        fields = {
+            vol.Required(
+                "control", default=entry.options["control"]
+            ): selector.BooleanSelector(),
+        }
+        if available:
+            device_limits = limits(state)
+            low, high, step = device_limits
+            # A change in thermostat limits must not prevent disabling control.
+            bounds = (
+                {"min": low, "max": high, "step": step}
+                if valid_temperature(saved["away"], device_limits)
+                else {"step": "any"}
+            )
+            fields[vol.Optional("away", default=saved["away"])] = (
+                selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        **bounds,
+                        unit_of_measurement="°C",
+                        mode=selector.NumberSelectorMode.BOX,
                     )
-                return self.async_create_entry(title="", data=user_input)
+                )
+            )
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        "control", default=entry.options["control"]
-                    ): selector.BooleanSelector(),
-                }
-            ),
+            data_schema=vol.Schema(fields),
             errors=errors,
             description_placeholders={"zone": entry.title},
         )

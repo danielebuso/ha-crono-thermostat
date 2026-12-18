@@ -1,5 +1,5 @@
 import { LitElement, html, nothing } from "lit";
-import { graph, marker, strip } from "./chart";
+import { graph, strip } from "./chart";
 import { adjacentTemperature } from "./temperature";
 import { styles } from "./styles";
 import { CronoEditor, zones } from "./editor";
@@ -11,7 +11,6 @@ import {
   tone,
   type Day,
   type Hass,
-  type Level,
   type Levels,
   type Mode,
   type Preset,
@@ -61,12 +60,11 @@ class CronoCard extends LitElement {
   private entity = "";
   private timer?: number;
   private today = localClock("UTC");
-  private draft: Day[] = [];
+  private draft: Day = {};
   private levels!: Levels;
   private day = 0;
   private selected = new Set<number>();
-  private manualDraft?: number;
-  private duration = "next";
+  private menuEvents?: AbortController;
   private onZoneUpdate?: () => void;
   declare private quickTarget?: number;
   declare private page: Page | null;
@@ -89,12 +87,15 @@ class CronoCard extends LitElement {
     this.ha = value;
     if (
       !zone?.control ||
-      (zone.mode !== "manual" && zone.mode !== "program") ||
+      (zone.mode !== "program" && zone.mode !== "manual") ||
       (previous?.attributes.mode === "manual" && zone.mode !== "manual")
     ) {
       this.quickTarget = undefined;
-      if (this.page === "manual") this.close();
     }
+    if (!zone?.control || zone.mode !== "manual" || !this.online)
+      this.menu?.hidePopover();
+    if (!zone?.control && (this.page === "modes" || this.page === "manual"))
+      this.close();
     if (previous !== value.states[this.entity]) this.onZoneUpdate?.();
     if (
       !before ||
@@ -112,6 +113,7 @@ class CronoCard extends LitElement {
   }
   disconnectedCallback() {
     clearTimeout(this.timer);
+    this.menuEvents?.abort();
     super.disconnectedCallback();
   }
   private tick() {
@@ -158,13 +160,12 @@ class CronoCard extends LitElement {
       "Monday Tuesday Wednesday Thursday Friday Saturday Sunday",
     ).split(" ");
   }
-  private name(p: Preset | Level) {
+  private name(p: Preset) {
     return {
       t1: this.t("Notte", "Night"),
       t2: this.t("Giorno", "Day"),
       t3: "Comfort",
       off: "Off",
-      away: this.t("Assente", "Away"),
     }[p];
   }
   private modeName(m: Mode) {
@@ -213,23 +214,21 @@ class CronoCard extends LitElement {
         </div>
         <div class="inside">
           <div class="readings">
-            <div class="meter">
+            <div class="ambient">
               <div class="sub">${this.t("Ambiente", "Room")}</div>
-              <div class="steps">
-                <span class="value"
-                  >${this.value(this.source.current_temperature)}</span
-                >
-              </div>
+              <span class="value"
+                >${this.value(this.source.current_temperature)}</span
+              >
             </div>
             <div class="meter">
-              <div class="mode-heading">${this.modeControl()}</div>
               ${
                 z.control && this.online && target != null && z.mode !== "away"
                   ? this.stepper(target, (n) => this.adjustTarget(n), true)
-                  : html`<div class="steps">
+                  : html`<div class="steps locked">
                       <span class="value">${this.value(target)}</span>
                     </div>`
               }
+              ${this.modeControl()}
             </div>
           </div>
           ${this.timeline(z.week[this.today.day])}
@@ -270,80 +269,212 @@ class CronoCard extends LitElement {
     return html`<button
       class="mode ${control ? "" : "preview"}"
       aria-haspopup="dialog"
+      ?disabled=${this.busy || this.quickTarget != null}
       @click=${() => this.open(control ? "modes" : "preview")}
     >
-      ${active === "off" ? nothing : icon(modeIcons[active])}
+      ${icon(modeIcons[active])}
       ${control ? this.modeName(mode) : this.t("Anteprima", "Preview")}
       ${icon("down")}
     </button>`;
   }
 
-  private durationLabel(until: string | number | null = this.zone.until) {
-    if (this.zone.mode === "away")
-      return this.t("Fino al rientro", "Until return");
-    if (!until) return this.t("Fino alla riattivazione", "Until resumed");
+  private endTime(instant: string | number, prefix = "") {
+    const end = localClock(this.tz, new Date(instant));
+    if (end.date === this.today.date) return prefix + end.time;
+    const day =
+      end.date === this.today.date + 86400000
+        ? this.t("Domani", "Tomorrow")
+        : this.days[end.day];
+    return day + " " + end.time;
+  }
 
-    const end = localClock(this.tz, new Date(until));
-    let prefix = this.t("Fino alle", "Until");
-    if (end.date === this.today.date + 86400000) {
-      prefix = this.t("Fino a domani", "Until tomorrow");
-    } else if (end.date !== this.today.date) {
-      const day = this.days[end.day];
-      prefix = this.t("Fino a " + day.toLowerCase(), "Until " + day);
-    }
-    return html`${prefix} <strong>${end.time}</strong>`;
+  private durationLabel() {
+    const until = this.zone.until;
+    if (!until) return this.t("Senza scadenza", "Until resumed");
+    return this.endTime(until, this.t("Fino alle ", "Until "));
+  }
+
+  private get schedulePage() {
+    return this.zone.control && this.zone.mode === "program"
+      ? "modes"
+      : "overview";
   }
 
   private timeline(day: Day) {
     const { control, mode } = this.zone;
-    if (!control || mode === "program") {
-      return html`<button
-        class="chartbtn"
-        aria-label=${this.t("Oggi · Apri programma e temperature", "Today · Open schedule and temperatures")}
+    const paused = control && mode !== "program";
+    const manual = mode === "manual";
+    const resume = this.t("Riprendi", "Resume");
+    return html`<div class="timeline">
+      <button
+        class="chartbtn ${paused ? "paused" : ""}"
+        aria-label=${this.t("Fasce di oggi e impostazioni", "Today's schedule and settings")}
         aria-haspopup="dialog"
-        @click=${() => this.open("overview")}
+        @click=${() => this.open(this.schedulePage)}
       >
         ${graph(day, this.today)}
-      </button>`;
-    }
-
-    const label = this.t("Apri il programma di oggi", "Open today's schedule");
-    return html`<div class="paused">
-      <div class="backdrop" aria-hidden="true">${graph(day, this.today)}</div>
-      <div class="overlay">
-        ${
-          mode === "manual"
-            ? html`<button
-                class="when"
-                aria-haspopup="dialog"
-                title=${this.t("Modifica durata", "Change duration")}
-                @click=${() => this.openManual()}
+      </button>
+      ${
+        paused
+          ? html`<div class="overlay">
+              ${
+                manual
+                  ? html`<button
+                      class="when"
+                      popovertarget="duration-menu"
+                      aria-haspopup="menu"
+                      aria-controls="duration-menu"
+                      ?disabled=${this.busy || !this.online || this.quickTarget != null}
+                      title=${this.t("Modifica durata", "Change duration")}
+                    >
+                      <span aria-live="polite">${this.durationLabel()}</span
+                      >${icon("down")}
+                    </button>`
+                  : nothing
+              }
+              <button
+                class="resume"
+                aria-label=${resume}
+                title=${resume}
+                ?disabled=${this.busy || this.quickTarget != null}
+                @click=${() => this.send("set_mode", { mode: "program" })}
               >
-                ${icon("hand")}${this.durationLabel()}${icon("down")}
-              </button>`
-            : html`<div class="when" aria-live="polite">
-                ${icon(modeIcons[mode])}${this.durationLabel()}
-              </div>`
-        }
-        <div class="shortcuts">
-          <button
-            class="calendar"
-            aria-label=${label}
-            title=${label}
-            aria-haspopup="dialog"
-            @click=${() => this.open("overview")}
-          >
-            ${icon("cal")}
-          </button>
-          <button
-            ?disabled=${this.busy}
-            @click=${() => this.send("set_mode", { mode: "program" })}
-          >
-            ${icon("resume")}${this.t("Riprendi", "Resume")}
-          </button>
-        </div>
-      </div>
+                ${icon("resume")}${manual ? nothing : resume}
+              </button>
+            </div>`
+          : nothing
+      }
+      ${paused && manual ? this.durationMenu() : nothing}
     </div>`;
+  }
+
+  private get menu() {
+    return this.shadowRoot?.querySelector<HTMLElement>("#duration-menu");
+  }
+
+  private get durations() {
+    const now = Date.now();
+    const next = this.zone.next_change;
+    return [
+      {
+        key: "next",
+        name: this.t("Prossima fascia", "Next period"),
+        end: next,
+      },
+      ...[1, 2, 4].map((hours) => ({
+        key: String(hours),
+        name:
+          hours === 1
+            ? this.t("1 ora", "1 hour")
+            : hours + this.t(" ore", " hours"),
+        end: now + hours * 3600000,
+      })),
+      {
+        key: "hold",
+        name: this.t("Senza scadenza", "Until resumed"),
+        end: null,
+      },
+    ];
+  }
+
+  private durationMenu() {
+    return html`<div
+      id="duration-menu"
+      popover="auto"
+      role="menu"
+      aria-label=${this.t("Durata manuale", "Manual duration")}
+      @beforetoggle=${() => this.requestUpdate()}
+      @toggle=${this.toggleMenu}
+      @keydown=${this.navigateMenu}
+    >
+      ${this.durations.map(({ key, name, end }) => {
+        const selected =
+          this.zone.duration === key &&
+          (!end ||
+            (this.zone.until &&
+              this.endTime(this.zone.until) === this.endTime(end)));
+        return html`<button
+          role="menuitemradio"
+          aria-checked=${Boolean(selected)}
+          ?disabled=${this.busy || (key === "next" && !end)}
+          @click=${() => this.chooseDuration(key)}
+        >
+          ${icon("check")}<span>${name}</span
+          ><small>${end ? this.endTime(end) : ""}</small>
+        </button>`;
+      })}
+    </div>`;
+  }
+
+  private toggleMenu(e: Event) {
+    this.menuEvents?.abort();
+    const menu = e.currentTarget as HTMLElement;
+    if (!menu.matches(":popover-open")) return;
+    const anchor = this.shadowRoot
+      ?.querySelector(".overlay")
+      ?.getBoundingClientRect();
+    if (!anchor) return menu.hidePopover();
+    const { width, height } = menu.getBoundingClientRect();
+    const left = anchor.left + (anchor.width - width) / 2;
+    const above = anchor.top - height - 6;
+    menu.style.left =
+      Math.max(8, Math.min(left, innerWidth - width - 8)) + "px";
+    menu.style.top =
+      Math.max(
+        8,
+        above >= 8
+          ? above
+          : Math.min(anchor.bottom + 6, innerHeight - height - 8),
+      ) + "px";
+    const selected = menu.querySelector<HTMLButtonElement>(
+      'button[aria-checked="true"]:enabled',
+    );
+    (
+      selected ?? menu.querySelector<HTMLButtonElement>("button:enabled")
+    )?.focus({ preventScroll: true });
+    this.menuEvents = new AbortController();
+    const hide = () => menu.hidePopover();
+    const { signal } = this.menuEvents;
+    window.addEventListener("resize", hide, { signal });
+    window.addEventListener(
+      "scroll",
+      (event) => {
+        if (!event.composedPath().includes(menu)) hide();
+      },
+      { capture: true, signal },
+    );
+  }
+
+  private navigateMenu(e: KeyboardEvent) {
+    const menu = e.currentTarget as HTMLElement;
+    const items = Array.from(
+      menu.querySelectorAll<HTMLButtonElement>("button:enabled"),
+    );
+    const index = items.indexOf(e.target as HTMLButtonElement);
+    const move: Record<string, number> = {
+      ArrowDown: index + 1,
+      ArrowUp: index - 1,
+      Home: 0,
+      End: items.length - 1,
+    };
+    if (e.key === "Tab") return menu.hidePopover();
+    if (!Object.hasOwn(move, e.key)) return;
+    e.preventDefault();
+    items[(move[e.key] + items.length) % items.length]?.focus();
+  }
+
+  private chooseDuration(duration: string) {
+    if (this.busy || !this.online || !this.zone.control) return;
+    const { mode, preset, levels } = this.zone;
+    if (this.page !== "manual" && mode !== "manual") return;
+    if (duration === "next" && !this.zone.next_change) return;
+    const scheduled = levels[preset === "off" ? "t2" : preset];
+    let temperature = scheduled;
+    if (mode === "manual") temperature = this.zone.target ?? scheduled;
+    if (mode === "program") temperature = this.target ?? scheduled;
+    if (temperature == null) return;
+    this.menu?.hidePopover();
+    return this.send("set_mode", { mode: "manual", temperature, duration });
   }
 
   private stepper(n: number | null, set: (v: number) => void, main = false) {
@@ -357,7 +488,7 @@ class CronoCard extends LitElement {
         ?disabled=${lower >= base}
         @click=${() => set(lower)}
       >
-        −
+        ${icon("minus")}
       </button>
       <span class=${main ? "value" : "temp"}>${this.value(n)}</span>
       <button
@@ -366,7 +497,7 @@ class CronoCard extends LitElement {
         ?disabled=${higher <= base}
         @click=${() => set(higher)}
       >
-        +
+        ${icon("add")}
       </button>
     </div>`;
   }
@@ -386,17 +517,9 @@ class CronoCard extends LitElement {
       this.close();
   }
   private open(page: Page) {
-    this.draft = structuredClone(this.zone.week);
-    this.levels = { ...this.zone.levels };
-    this.day = this.today.day;
+    if (page === "levels") this.levels = { ...this.zone.levels };
     this.go(page);
   }
-  private hasChanges() {
-    return (
-      new Set(this.zone.week.flatMap((day) => Object.values(day))).size > 1
-    );
-  }
-
   private async adjustTarget(temperature: number) {
     if (this.quickTarget != null) {
       this.quickTarget = temperature;
@@ -443,16 +566,6 @@ class CronoCard extends LitElement {
     this.onZoneUpdate = undefined;
   }
 
-  private get manualTemperature() {
-    return (
-      this.manualDraft ?? this.target ?? this.zone.target ?? this.zone.levels.t2
-    );
-  }
-  private openManual() {
-    this.manualDraft = undefined;
-    this.duration = this.zone.until ? "adjust" : "hold";
-    this.open("manual");
-  }
   private async go(page: Page) {
     this.error = "";
     this.page = page;
@@ -491,27 +604,26 @@ class CronoCard extends LitElement {
 
   private dialog(page: Page) {
     const titles = {
-      overview: this.t("Oggi", "Today") + " · " + this.days[this.today.day],
+      overview: this.zone.zone,
       week: this.modeName("program"),
       day: this.days[this.day],
       copy: this.t("Copia in", "Copy to"),
       levels: this.t("Temperature", "Temperatures"),
-      modes: this.t("Modalità", "Mode"),
-      manual: this.modeName("manual"),
+      modes: this.zone.zone,
+      manual: this.zone.zone,
       preview: this.t("Anteprima", "Preview"),
     };
     const parent: Partial<Record<Page, Page>> = {
-      levels: "overview",
-      week: "overview",
+      levels: this.schedulePage,
+      week: this.schedulePage,
       day: "week",
       copy: "day",
-      manual: "modes",
     };
     const back = parent[page];
     return html`<div class="head">
         ${back ? html`<button class="round" aria-label=${this.t("Indietro", "Back")} @click=${() => this.go(back)}>${icon("back")}</button>` : nothing}
         <strong tabindex="-1" id="dialog-title"
-          >${titles[page]}<small>${this.zone.zone}</small></strong
+          >${titles[page]}${titles[page] === this.zone.zone ? nothing : html`<small>${this.zone.zone}</small>`}</strong
         >
         <button
           class="round close"
@@ -543,9 +655,8 @@ class CronoCard extends LitElement {
       case "preview":
         return this.renderPreview();
       case "modes":
-        return this.renderModes();
       case "manual":
-        return this.renderManual();
+        return html`${this.renderModes()}${page === "manual" ? this.renderManual() : this.zone.mode === "program" ? this.renderOverview() : nothing}`;
       case "levels":
         return this.renderLevels();
       case "week":
@@ -558,38 +669,34 @@ class CronoCard extends LitElement {
   }
 
   private renderOverview() {
-    const { control, mode, target } = this.zone;
     const today = this.today.day;
-    return html`<div class="inside">
-        <div class="rail">
-          ${strip(this.draft[today], today, this.today, (p) => this.temp(p))}
+    return html`<div class="inside today-list">
+        <div class="row heading">
+          <strong>${this.t("Fasce di oggi", "Today's schedule")}</strong>
+          <span>${icon("clock")}${this.today.time}</span>
         </div>
-        <div class="slots">
-          ${blocks(this.draft[today]).map(
-            (b) =>
-              html`<div
-                class="readline ${b.start <= this.today.time && this.today.time < b.end ? "active" : ""}"
-              >
-                <span class="time">${b.start} – ${b.end}</span
-                >${this.tag(b.preset)}<span>${this.temp(b.preset)}</span>
-              </div>`,
-          )}
-        </div>
-        ${
-          control && mode !== "program"
-            ? html`<p class="modenote">
-                ${this.modeName(mode)}${target == null ? "" : " · " + this.deg(target) + " °C"}
-                · ${this.durationLabel()}
-              </p>`
-            : nothing
-        }
+        ${blocks(this.zone.week[today]).map(
+          (b) =>
+            html`<div
+              class="period"
+              aria-current=${b.start <= this.today.time && this.today.time < b.end ? "time" : nothing}
+            >
+              <span class="dot" style=${"--tone:" + tone(b.preset)}></span>
+              <span>${b.start} – ${b.end}</span
+              ><span>${this.name(b.preset)}</span
+              ><b>${b.preset === "off" ? "—" : this.temp(b.preset)}</b>
+            </div>`,
+        )}
       </div>
-      <div class="foot">
-        <button @click=${() => this.open("week")}>
-          ${icon("cal")}${this.modeName("program")}
+      <div class="foot config">
+        <button
+          aria-label=${this.t("Modifica programma", "Edit schedule")}
+          @click=${() => this.open("week")}
+        >
+          ${icon("edit")}${this.modeName("program")}
         </button>
         <button @click=${() => this.open("levels")}>
-          ${icon("tune")}${this.t("Temperature", "Temperatures")}
+          ${icon("thermo")}${this.t("Temperature", "Temperatures")}
         </button>
       </div>`;
   }
@@ -667,101 +774,60 @@ class CronoCard extends LitElement {
   }
 
   private renderModes() {
-    const { preset, levels, mode: active } = this.zone;
-    const scheduled = levels[preset === "off" ? "t2" : preset];
-    const start = active === "program" ? (this.target ?? scheduled) : scheduled;
-    const details = {
-      program:
-        preset === "off"
-          ? this.t("Off programmato", "Scheduled off")
-          : preset.toUpperCase() + " · " + this.temp(preset),
-      manual:
-        active === "manual"
-          ? this.t(
-              "Modifica temperatura e durata",
-              "Change temperature and duration",
-            )
-          : this.deg(start) + this.t(" °C per 1 ora", " °C for 1 hour"),
-      away:
-        this.deg(this.levels.away) +
-        this.t(" °C fino al rientro", " °C until return"),
-      off: this.t(
-        "Riscaldamento spento fino alla riattivazione",
-        "Heating off until resumed",
-      ),
-    };
+    const active = this.page === "manual" ? "manual" : this.zone.mode;
     const select = (mode: Mode) => {
-      if (mode !== "manual") return this.send("set_mode", { mode });
-      if (active === "manual") return this.openManual();
-      return this.adjustTarget(start);
+      if (mode === this.zone.mode) return this.close();
+      if (mode === "manual") return this.go("manual");
+      return this.send("set_mode", { mode });
     };
-    return html`<div class="inside">
+    return html`<div
+      class="inside modes"
+      role="group"
+      aria-label=${this.t("Modalità", "Mode")}
+    >
       ${(Object.keys(modeIcons) as Mode[]).map(
         (mode) =>
           html`<button
-            class="line modepick"
-            aria-pressed=${this.zone.mode === mode}
-            ?disabled=${this.busy}
+            class="modepick"
+            aria-pressed=${active === mode}
+            ?disabled=${this.busy || (mode === "manual" && !this.online)}
             @click=${() => select(mode)}
           >
-            ${icon(modeIcons[mode])}
-            <span>${this.modeName(mode)}<small>${details[mode]}</small></span>
-            ${this.zone.mode === mode ? icon("check") : icon("right")}
+            ${icon(modeIcons[mode])}${this.modeName(mode)}
           </button>`,
       )}
     </div>`;
   }
 
   private renderManual() {
-    const until =
-      this.zone.duration === "auto" &&
-      this.manualTemperature !== this.zone.target
-        ? Date.now() + 3_600_000
-        : this.zone.until;
-    const options = [
-      ["adjust", this.durationLabel(until)],
-      ["next", this.t("Fino alla prossima fascia", "Until next change")],
-      ["1", this.t("1 ora", "1 hour")],
-      ["2", this.t("2 ore", "2 hours")],
-      ["4", this.t("4 ore", "4 hours")],
-      ["hold", this.t("Fino alla riattivazione", "Until resumed")],
-    ] as const;
+    const [next, one, two, four, hold] = this.durations;
     return html`<div class="inside">
-        ${this.stepper(this.manualTemperature, (v) => {
-          this.manualDraft = v;
-          this.requestUpdate();
-        })}
-        ${options
-          .filter(
-            ([key]) =>
-              key !== "adjust" ||
-              (this.zone.mode === "manual" && this.zone.until),
-          )
-          .filter(([key]) => key !== "next" || this.hasChanges())
-          .map(
-            ([key, title]) =>
-              html`<button
-                class="line opt"
-                aria-pressed=${this.duration === key}
-                @click=${() => {
-                  this.duration = key;
-                  this.requestUpdate();
-                }}
-              >
-                <span>${title}</span
-                >${this.duration === key ? icon("check") : nothing}
-              </button>`,
-          )}
+      <div class="heading">
+        <strong>${this.t("Durata", "Duration")}</strong>
       </div>
-      ${this.save(() => this.send("set_mode", { mode: "manual", temperature: this.manualTemperature, duration: this.duration }), this.t("Applica", "Apply"))}`;
+      <div class="durations">
+        ${[next, hold, one, two, four].map(
+          ({ key, name, end }) =>
+            html`<button
+              ?disabled=${this.busy || !this.online || (key === "next" && !end)}
+              @click=${() => this.chooseDuration(key)}
+            >
+              <span
+                >${name}${key === "next" && end ? html` <b>– ${this.endTime(end)}</b>` : nothing}</span
+              >
+            </button>`,
+        )}
+      </div>
+    </div>`;
   }
 
   private renderLevels() {
+    const { t1, t2, t3 } = this.levels;
     return html`<div class="inside">
-        ${(["t1", "t2", "t3", "away"] as Level[]).map(
+        ${(["t1", "t2", "t3"] as const).map(
           (level) =>
             html`<div class="pref">
-              ${level === "away" ? html`<span class="tag">${icon("away")}${this.name(level)}</span>` : this.tag(level)}
+              ${this.tag(level)}
               ${this.stepper(this.levels[level], (v) => {
                 this.levels[level] = v;
                 this.requestUpdate();
@@ -769,37 +835,38 @@ class CronoCard extends LitElement {
             </div>`,
         )}
       </div>
-      ${this.save(() => this.send("set_program", { levels: this.levels }))}`;
+      ${this.save(() => this.send("set_program", { levels: { t1, t2, t3 } }), this.t("Salva temperature", "Save temperatures"))}`;
   }
 
   private renderWeek() {
     const today = this.today.day;
     return html`<div class="inside">
-        <div class="weektime" style=${"--hour:" + this.today.percent + "%"}>
-          ${marker(this.today)}
-        </div>
-        ${this.draft.map(
-          (d, i) =>
-            html`<button
-              class="line"
-              aria-label=${this.days[i]}
-              @click=${() => {
-                this.day = i;
-                this.go("day");
-              }}
-            >
-              <span class="day ${i === today ? "today" : ""}"
-                >${this.days[i].slice(0, 3)}</span
-              >${strip(d, i, this.today, (p) => this.temp(p), false)}${icon("right")}
-            </button>`,
-        )}
-        <div class="key">${presets.map((p) => this.tag(p, false))}</div>
+      <div class="weektime">
+        ${["00", "06", "12", "18", "24"].map((hour) => html`<span>${hour}</span>`)}
       </div>
-      ${this.save(() => this.send("set_program", { week: this.draft }))}`;
+      ${this.zone.week.map(
+        (d, i) =>
+          html`<button
+            class="line"
+            aria-label=${this.days[i]}
+            aria-current=${i === today ? "date" : nothing}
+            @click=${() => {
+              this.day = i;
+              this.draft = { ...d };
+              this.go("day");
+            }}
+          >
+            <span class="day ${i === today ? "today" : ""}"
+              >${this.days[i]}</span
+            >${strip(d, i, this.today, (p) => this.temp(p), false)}${icon("right")}
+          </button>`,
+      )}
+      <div class="key">${presets.map((p) => this.tag(p, false))}</div>
+    </div>`;
   }
 
   private renderDay() {
-    const day = this.draft[this.day];
+    const day = this.draft;
     return html`<div class="inside">
         <div class="rail">
           ${strip(day, this.day, this.today, (p) => this.temp(p))}
@@ -855,7 +922,7 @@ class CronoCard extends LitElement {
         <button
           class="line action"
           @click=${() => {
-            this.draft[this.day] = { ...this.draft[(this.day + 6) % 7] };
+            this.draft = { ...this.zone.week[(this.day + 6) % 7] };
             this.requestUpdate();
           }}
         >
@@ -871,14 +938,17 @@ class CronoCard extends LitElement {
         >
           ${icon("copy")}${this.t("Copia in…", "Copy to…")}
         </button>
-        <button class="solid" @click=${() => this.go("week")}>
-          ${this.t("Fine", "Done")}
+        <button
+          class="solid"
+          ?disabled=${this.busy}
+          @click=${() => this.saveDay()}
+        >
+          ${this.t("Salva giornata", "Save day")}
         </button>
       </div>`;
   }
 
   private renderCopy() {
-    const day = this.draft[this.day];
     return html`<div class="inside checks">
         ${this.days.map((d, i) =>
           i === this.day
@@ -902,15 +972,19 @@ class CronoCard extends LitElement {
         </button>
         <button
           class="solid"
-          ?disabled=${this.selected.size === 0}
-          @click=${() => {
-            for (const i of this.selected) this.draft[i] = { ...day };
-            this.go("week");
-          }}
+          ?disabled=${this.busy || this.selected.size === 0}
+          @click=${() => this.saveDay(this.selected)}
         >
-          ${this.t("Copia", "Copy")}
+          ${this.t("Salva e copia", "Save and copy")}
         </button>
       </div>`;
+  }
+
+  private saveDay(copies = new Set<number>()) {
+    const week = this.zone.week.map((day, i) =>
+      i === this.day || copies.has(i) ? this.draft : day,
+    );
+    return this.send("set_program", { week });
   }
 
   private addBlock(day: Day) {

@@ -20,6 +20,8 @@ const paths = {
   check: "m4 12 5 5L20 6",
   copy: "M8 8h12v13H8zM4 16V4h11",
   add: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  edit: "M4 20l1-5L16 4a2.8 2.8 0 0 1 4 4L9 19l-5 1ZM14 6l4 4",
 };
 
 export const icon = (name: keyof typeof paths) =>

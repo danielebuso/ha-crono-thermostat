@@ -23,13 +23,15 @@
         "title": "Control {zone}",
         "description": "Review temperatures and schedule on the card first. Enabling control applies the schedule immediately and can turn heating on or off. Disabling it leaves the last setting on the thermostat.",
         "data": {
-          "control": "Enable thermostat control"
+          "control": "Enable thermostat control",
+          "away": "Away temperature"
         }
       }
     },
     "error": {
       "unsupported": "Choose an available, registered thermostat in °C that supports a single target, heat and off.",
-      "limits": "Adjust the temperatures on the card to match the thermostat limits."
+      "limits": "Adjust the temperatures on the card to match the thermostat limits.",
+      "invalid_away": "Choose an Away temperature within the thermostat’s range and supported increments."
     }
   },
   "services": {
