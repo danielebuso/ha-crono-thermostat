@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -37,7 +36,7 @@ test("reject malformed versions, unsupported stages and downgrades", () => {
   assert.throws(() => nextVersion("1.1.0rc1", "current", "beta"));
 });
 
-function releaseRepository(t, version, { localHooks = false } = {}) {
+function releaseRepository(t, version) {
   const cwd = mkdtempSync(join(tmpdir(), "crono-release-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const run = (cmd, ...args) =>
@@ -55,22 +54,29 @@ function releaseRepository(t, version, { localHooks = false } = {}) {
   const git = (...args) => run("git", ...args);
   const manifest = "custom_components/crono_thermostat/manifest.json";
   const config = JSON.parse(readFileSync(".release-it.json", "utf8"));
-  // The full check hook runs this test itself. Keep only the real tag verifier.
-  if (localHooks)
-    config.hooks = { "after:bump": config.hooks["after:bump"][0] };
+  // Running the entire test suite from this test would recurse.
+  delete config.hooks["after:bump"];
   mkdirSync(join(cwd, "dev"));
   mkdirSync(join(cwd, "custom_components/crono_thermostat"), {
     recursive: true,
   });
   symlinkSync(resolve("dev/release.mjs"), join(cwd, "dev/release.mjs"));
-  copyFileSync("dev/package.py", join(cwd, "dev/package.py"));
-  writeFileSync(join(cwd, manifest), JSON.stringify({ name: "Test", version }));
+  writeFileSync(
+    join(cwd, manifest),
+    JSON.stringify({ name: "Test", version: "0.0.0" }),
+  );
   writeFileSync(join(cwd, ".release-it.json"), JSON.stringify(config));
   git("init", "-q", "-b", "main");
   git("config", "user.name", "Test");
   git("config", "user.email", "test@localhost");
   git("add", ".");
   git("commit", "-qm", "Initial version");
+  git("tag", version);
+  const remote = mkdtempSync(join(tmpdir(), "crono-bare-"));
+  t.after(() => rmSync(remote, { recursive: true, force: true }));
+  git("init", "--bare", "-q", "-b", "main", remote);
+  git("remote", "add", "origin", remote);
+  git("push", "-u", "origin", "main", "--tags");
   const release = (...args) =>
     run(
       process.execPath,
@@ -78,48 +84,73 @@ function releaseRepository(t, version, { localHooks = false } = {}) {
       "--ci",
       ...args,
     );
-  return { cwd, git, manifest, release };
+  const candidate = (...args) =>
+    release(...args, "--release-version", "--no-git", "--no-hooks");
+  return { git, manifest, release, candidate };
 }
 
-test("Actions prepares the candidate without running local hooks or writing Git history", (t) => {
-  const { cwd, git, manifest, release } = releaseRepository(t, "1.0.0");
-  const start = git("rev-parse", "HEAD");
-  const prepare = (...args) => {
-    release(...args, "--no-git", "--no-hooks");
-    return JSON.parse(readFileSync(join(cwd, manifest), "utf8")).version;
-  };
-  assert.equal(prepare("minor", "--preRelease=beta"), "1.1.0b1");
-  assert.equal(prepare("current", "--preRelease=rc"), "1.1.0rc1");
-  assert.equal(prepare("current"), "1.1.0");
-  assert.equal(git("diff", "--name-only"), manifest);
-  assert.equal(git("rev-parse", "HEAD"), start);
-  assert.equal(git("tag"), "");
+test("Actions calculates the candidate from reachable tags without writing files or refs", (t) => {
+  const { git, candidate } = releaseRepository(t, "1.0.0");
+  git("switch", "-c", "experiment");
+  git("commit", "--allow-empty", "-qm", "Experiment");
+  git("tag", "9.0.0");
+  git("switch", "main");
+  git("tag", "1.0.0-other");
+  assert.equal(candidate("minor", "--preRelease=beta"), "1.1.0b1");
+  git("tag", "1.1.0b9");
+  git("tag", "1.1.0b10");
+  assert.equal(candidate("current", "--preRelease=rc"), "1.1.0rc1");
+  git("tag", "1.1.0rc1");
+  assert.equal(candidate("current"), "1.1.0");
+  git("tag", "1.1.0");
+  assert.equal(candidate("--no-increment"), "1.1.0");
+  assert.equal(candidate("patch"), "1.1.1");
+  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(git("tag", "--list", "1.1.1"), "");
+  assert.equal(git("rev-parse", "HEAD"), git("rev-parse", "origin/main"));
 });
 
-test("release-it tags the manifest commit in a disposable repository", (t) => {
-  const {
-    git,
-    manifest,
-    release: runRelease,
-  } = releaseRepository(t, "0.1.4b3", { localHooks: true });
-  const release = (...args) =>
-    runRelease("--no-git.push", "--no-git.requireUpstream", ...args);
+test("release-it only pushes the chosen annotated tag, even with other local tags", (t) => {
+  const { git, manifest, release } = releaseRepository(t, "0.1.4b3");
+  const start = git("rev-parse", "HEAD");
+  git("config", "push.followTags", "true");
+  git("tag", "-a", "private", "-m", "Unrelated");
   release("--dry-run", "--preRelease=beta");
-  assert.equal(git("tag"), "");
-  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(git("tag", "--list", "0.1.4b4"), "");
   for (const [increment, version] of [
     ["--preRelease=beta", "0.1.4b4"],
     ["--preRelease=rc", "0.1.4rc1"],
     ["patch", "0.1.4"],
   ]) {
     release(increment);
-    assert.deepEqual(JSON.parse(git("show", version + ":" + manifest)), {
-      name: "Test",
-      version,
-    });
-    assert.equal(git("tag", "--points-at", "HEAD"), version);
-    assert.equal(git("log", "-1", "--format=%s"), "Release " + version);
+    assert.equal(
+      JSON.parse(git("show", version + ":" + manifest)).version,
+      "0.0.0",
+    );
+    assert.equal(git("rev-parse", version + "^{}"), start);
+    assert.equal(git("cat-file", "-t", version), "tag");
+    assert.ok(git("ls-remote", "origin", "refs/tags/" + version));
+    assert.equal(git("ls-remote", "origin", "refs/tags/private"), "");
+    assert.equal(
+      git("ls-remote", "origin", "refs/heads/main").split("\t")[0],
+      start,
+    );
+    assert.equal(git("rev-parse", "HEAD"), start);
     assert.equal(git("status", "--porcelain"), "");
   }
-  assert.equal(git("remote"), "");
+});
+
+test("an explicit --no-git.push keeps the annotated tag local", (t) => {
+  const { git, release } = releaseRepository(t, "1.0.0");
+  release("patch", "--no-git.push");
+  assert.equal(git("cat-file", "-t", "1.0.1"), "tag");
+  assert.equal(git("ls-remote", "origin", "refs/tags/1.0.1"), "");
+});
+
+test("a local commit that has not reached main cannot be released", (t) => {
+  const { git, release } = releaseRepository(t, "1.0.0");
+  git("commit", "--allow-empty", "-qm", "Not reviewed");
+  assert.throws(() => release("patch"));
+  assert.equal(git("tag"), "1.0.0");
+  assert.equal(git("ls-remote", "origin", "refs/tags/1.0.1"), "");
 });

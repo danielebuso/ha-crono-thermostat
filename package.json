@@ -13,6 +13,7 @@
     "test:integration": "python3 dev/smoke.py",
     "coverage": "python3 -m coverage erase && python3 -m coverage run --parallel-mode -m unittest discover -s tests && python3 dev/smoke.py --coverage && python3 -m coverage combine && python3 -m coverage report",
     "check": "ruff check custom_components dev tests && ruff format --check custom_components dev tests && npm run lint && npm run build && git diff --exit-code -- custom_components/crono_thermostat/frontend && npm test && npm run coverage",
+    "version:current": "release-it --no-increment --release-version --no-git --no-hooks",
     "release": "release-it",
     "release:preview": "release-it --dry-run --no-git.push --no-git.requireUpstream"
   },

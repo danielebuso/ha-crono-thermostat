@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://github.com/danielebuso/ha-crono-thermostat/actions/workflows/checks.yml"><img src="https://github.com/danielebuso/ha-crono-thermostat/actions/workflows/checks.yml/badge.svg?branch=main&amp;event=push" alt="Build e test"></a>&nbsp;<a href="https://github.com/danielebuso/ha-crono-thermostat/releases"><img src="https://img.shields.io/github/v/release/danielebuso/ha-crono-thermostat?include_prereleases&amp;label=release" alt="Ultima release, beta incluse"></a>
-  <a href="../dev/README.md#build-and-test"><img src="media/coverage.svg" alt="Copertura dei test Python"></a>&nbsp;<a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-087eb4" alt="Licenza MIT"></a>
+  <a href="../dev/README.md#build-and-test"><img src="https://github.com/danielebuso/ha-crono-thermostat/releases/latest/download/coverage.svg" alt="Copertura dei test Python per l’ultima versione stabile"></a>&nbsp;<a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-087eb4" alt="Licenza MIT"></a>
 </p>
 
 <picture>
@@ -61,7 +61,7 @@ Crono gestisce solo il riscaldamento. Per configurarlo bastano la plancia e le i
 <details>
 <summary>Installazione o aggiornamento manuale</summary>
 
-Estrai lo ZIP di installazione nella cartella di configurazione di Home Assistant. Se hai scaricato il codice sorgente, copia solo la cartella `custom_components/crono_thermostat` dentro `custom_components`. In entrambi i casi verifica che esista il file `custom_components/crono_thermostat/manifest.json`.
+Scarica `crono-thermostat-<versione>.zip` dalla [pagina delle release](https://github.com/danielebuso/ha-crono-thermostat/releases) ed estrailo nella cartella di configurazione di Home Assistant. Verifica che esista il file `custom_components/crono_thermostat/manifest.json`. L’altro archivio, `crono_thermostat.zip`, è per il Marketplace.
 
 Per aggiornare Crono, sostituisci la cartella dell’integrazione. Riavvia Home Assistant e ricarica la plancia. Le zone, i programmi e le schede restano configurati.
 

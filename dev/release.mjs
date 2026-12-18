@@ -1,12 +1,13 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { Plugin } from "release-it";
 import semver from "semver";
 
-const file = "custom_components/crono_thermostat/manifest.json";
+const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const releaseTag = /^(\d+\.\d+\.\d+)(?:(b|rc)([1-9]\d*))?$/;
 
 // Only the increment calculation uses SemVer. HA and Git share the compact spelling.
 function asSemver(version) {
-  const match = /^(\d+\.\d+\.\d+)(?:(b|rc)(\d+))?$/.exec(version);
+  const match = releaseTag.exec(version);
   if (!match) throw new Error("Invalid Crono version: " + version);
   const [, base, stage, number] = match;
   const normalized = stage
@@ -50,9 +51,13 @@ export default class CronoRelease extends Plugin {
   }
 
   getLatestVersion() {
-    const version = JSON.parse(readFileSync(file, "utf8")).version;
-    asSemver(version);
-    return version;
+    // A beta, RC and stable release can all point to the same commit.
+    const tags = git("tag", "--merged", "HEAD", "--list", "[0-9]*")
+      .split("\n")
+      .filter((tag) => releaseTag.test(tag));
+    if (!tags.length)
+      throw new Error("No Crono release tags. Fetch tags first.");
+    return tags.sort((a, b) => semver.rcompare(asSemver(a), asSemver(b)))[0];
   }
 
   getIncrement({ increment }) {
@@ -101,15 +106,37 @@ export default class CronoRelease extends Plugin {
     if (!semver.gt(asSemver(version), asSemver(this.getLatestVersion())))
       throw new Error("Version must increase");
     this.config.setContext({ cronoVersion: version });
-    if (this.config.isDryRun) return;
-    // Preserve the formatting of all other manifest fields.
-    const source = readFileSync(file, "utf8");
-    writeFileSync(
-      file,
-      source.replace(
-        /("version"\s*:\s*")[^"]+/,
-        (_, prefix) => prefix + version,
-      ),
-    );
+  }
+
+  async afterRelease() {
+    // release-it's default push also sends the current branch and other tags.
+    if (
+      !this.config.options.git?.tag ||
+      this.config.isDryRun ||
+      this.config.constructorConfig.git?.push === false
+    )
+      return;
+    const tag = this.config.getContext("cronoVersion");
+    if (!git("tag", "--points-at", "HEAD", "--list", tag)) return;
+    this.registerPrompts({
+      pushTag: {
+        type: "confirm",
+        message: () => "Push tag " + tag + " to origin?",
+        default: true,
+      },
+    });
+    await this.step({
+      enabled: true,
+      prompt: "pushTag",
+      label: "Push tag " + tag,
+      task: () =>
+        this.exec([
+          "git",
+          "push",
+          "--no-follow-tags",
+          "origin",
+          "refs/tags/" + tag,
+        ]),
+    });
   }
 }
