@@ -153,8 +153,7 @@ export const styles = css`
   }
   .ambient {
     display: grid;
-    align-self: center;
-    grid-template-rows: 23px 52px;
+    grid-template-rows: 23px 48px;
     align-items: center;
   }
   .sub {

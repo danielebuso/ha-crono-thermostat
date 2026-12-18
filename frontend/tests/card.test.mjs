@@ -249,6 +249,17 @@ test("duration previews cross midnight and Escape leaves the hold unchanged", as
   assert.equal(await page.evaluate(() => window.calls.length), 1);
 });
 
+test("the room temperature lines up with the target control", async (t) => {
+  const { page } = await dashboard(t);
+  const label = await page.locator(".ambient .sub").boundingBox();
+  const room = await page.locator(".ambient .value").boundingBox();
+  const target = await page.locator(".meter .steps").boundingBox();
+  const center = room.y + room.height / 2;
+
+  assert(label.y + label.height <= room.y);
+  assert(center >= target.y && center <= target.y + target.height);
+});
+
 test("the temperature buttons respond at both edges of the control", async (t) => {
   const { page, last } = await dashboard(t, { hasTouch: true });
   const control = page.locator(".meter .steps");
