@@ -105,16 +105,25 @@ def check(url, restart):
         assert b"crono-thermostat-card" in result.read()
     print("Two zones, duplicate rejection and JavaScript OK")
 
-    def options(control, room="soggiorno"):
+    def options(control, room="soggiorno", *, away=None, invalid=False):
         entry = next(e["entry_id"] for e in entries if e["title"].lower() == room)
         start = request(config + "/options/flow", {"handler": entry})
-        result = request(
-            config + "/options/flow/" + start["flow_id"], {"control": control}
-        )
+        field = next(item for item in start["data_schema"] if item["name"] == "away")
+        saved = state("sensor.crono_" + room)["attributes"]["levels"]["away"]
+        assert field["default"] == saved
+        values = {"control": control}
+        if away is not None:
+            values["away"] = away
+        result = request(config + "/options/flow/" + start["flow_id"], values)
+        if invalid:
+            assert result["errors"] == {"away": "invalid_away"}
+            return
         assert result["type"] == "create_entry"
         wait_for(
             lambda: (
                 state("sensor.crono_" + room)["attributes"].get("control") is control
+                and state("sensor.crono_" + room)["attributes"]["levels"]["away"]
+                == values.get("away", saved)
             )
         )
 
@@ -148,6 +157,15 @@ def check(url, restart):
         wait_for(lambda: state("climate.soggiorno")["state"] == mode)
 
     assert not data()["control"]
+    assert data()["levels"]["away"] == 16
+    options(False, "camera", away=16.5, invalid=True)
+    options(False, away=15.5)
+    assert current() == 20.5
+    call("set_program", levels={"t1": 17, "t2": 19, "t3": 20.5})
+    assert data()["levels"]["away"] == 15.5
+    # Existing zones and older clients can still supply all four values.
+    call("set_program", levels={**data()["levels"], "away": 12})
+    reject("set_program", levels={"t1": 17, "t2": 19})
     reject("set_mode", mode="off")
     reject("set_program", week=[{"00:00": "t2"}] * 6)
     reject("set_program", week=[{"00:15": "t2"}] * 7)
@@ -159,8 +177,10 @@ def check(url, restart):
     call("set_program", climate="climate.camera", levels=levels)
     print("New whole-degree zone and rejected inputs OK")
     call("set_program", week=[{"00:00": "t2"}] * 7)
+    assert data()["next_change"] is None
     assert current() == 20.5
     options(True)
+    assert data()["levels"]["away"] == 12
     wait_for(lambda: current() == 19)
     adjust_thermostat(23)
     deadline = data()["until"]
@@ -184,7 +204,7 @@ def check(url, restart):
 
     call("set_mode", mode="manual", duration="next", temperature=22)
     next_change = data()["until"]
-    assert next_change
+    assert next_change and data()["next_change"] == next_change
     adjust_thermostat(22.5)
     assert data()["until"] == next_change
     call("set_program", week=[{"00:00": "t2"}] * 7)
@@ -269,6 +289,10 @@ def check(url, restart):
     reject("set_mode", mode="manual", duration="keep", temperature=20)
     reject("set_mode", mode="away", duration="keep")
     assert current() == 12
+    options(True, away=15)
+    wait_for(lambda: current() == 15 and data()["mode"] == "away")
+    assert state("sensor.crono_camera")["attributes"]["levels"]["away"] == 16
+    print("Away temperature, device step, existing settings and zone isolation OK")
     call("set_mode", mode="off")
     assert state("climate.soggiorno")["state"] == "off"
     call("set_mode", mode="program")

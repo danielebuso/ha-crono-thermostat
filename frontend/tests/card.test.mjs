@@ -14,7 +14,7 @@ after(async () => {
 async function dashboard(t, options = {}) {
   const page = await browser.newPage({
     offline: true,
-    viewport: { width: 390, height: 820 },
+    viewport: { width: options.width ?? 390, height: 820 },
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -39,6 +39,8 @@ async function dashboard(t, options = {}) {
       low = 5,
       high = 30,
       delayCall = 0,
+      language = "it",
+      nextChange = "2026-01-05T20:00:00Z",
     }) => {
       await customElements.whenDefined("crono-thermostat-card");
       const card = document.createElement("crono-thermostat-card");
@@ -51,6 +53,7 @@ async function dashboard(t, options = {}) {
         target: 19,
         preset: "t2",
         until: null,
+        next_change: nextChange,
         crono_source: "climate.test",
         week: Array.from({ length: 7 }, () => ({
           "00:00": "t2",
@@ -90,6 +93,7 @@ async function dashboard(t, options = {}) {
             zone.until = new Date(
               Date.now() + Number(data.duration) * 3600000,
             ).toISOString();
+          else if (data.duration === "next") zone.until = zone.next_change;
           else if (data.mode !== "manual" || data.duration === "hold")
             zone.until = null;
         }
@@ -97,7 +101,7 @@ async function dashboard(t, options = {}) {
       }
       function refresh() {
         card.hass = {
-          language: "it",
+          language,
           config: { time_zone: "Europe/Rome" },
           user: { is_admin: true },
           states: {
@@ -151,8 +155,7 @@ test("the card distinguishes a default hold from an explicit one-hour choice", a
   assert.match(await until.innerText(), /18:55/);
   assert.match(await page.locator(".state").innerText(), /In attesa/);
   await until.click();
-  await page.locator("button.opt").filter({ hasText: "1 ora" }).click();
-  await click("Applica");
+  await page.getByRole("menuitemradio", { name: /1 ora/ }).click();
   assert.equal((await last()).duration, "1");
   await page.clock.setFixedTime(new Date("2026-01-05T17:10:00Z"));
   await click("Abbassa");
@@ -162,88 +165,126 @@ test("the card distinguishes a default hold from an explicit one-hour choice", a
   assert.equal((await last()).mode, "program");
 });
 
-test("the manual dialog follows the same timer until a duration is chosen", async (t) => {
+test("Manual waits for a duration and starts without a confirmation step", async (t) => {
   const { page, click, last } = await dashboard(t);
   await page.clock.setFixedTime(new Date("2026-01-05T16:00:00Z"));
-  await page.locator("ha-card .mode").click();
-  await page.locator(".modepick").filter({ hasText: "Manuale" }).click();
-  assert.equal((await last()).duration, "auto");
-  await page.clock.setFixedTime(new Date("2026-01-05T16:05:00Z"));
-  const until = page.locator(".when");
-  const selected = page.locator('.opt[aria-pressed="true"]');
+  await click("Programma");
   const dialog = page.getByRole("dialog");
-  await until.click();
-  assert.equal(await selected.innerText(), "Fino alle 18:00");
-  await dialog.getByRole("button", { name: "Alza" }).click();
-  assert.equal(await selected.innerText(), "Fino alle 18:05");
-  assert.match(await until.innerText(), /18:00/);
-  await dialog.getByRole("button", { name: "Abbassa" }).click();
-  assert.equal(await selected.innerText(), "Fino alle 18:00");
-  await dialog.getByRole("button", { name: "Alza" }).click();
-  await click("Applica");
-  assert.equal((await last()).duration, "adjust");
-  assert.match(await until.innerText(), /18:05/);
-  await until.click();
-  await click("2 ore");
-  await click("Applica");
-  assert.equal((await last()).duration, "2");
-  assert.match(await until.innerText(), /19:05/);
-  await page.clock.setFixedTime(new Date("2026-01-05T16:10:00Z"));
-  await until.click();
-  await dialog.getByRole("button", { name: "Abbassa" }).click();
-  assert.equal(await selected.innerText(), "Fino alle 19:05");
+  assert.equal(await dialog.locator(".modepick").count(), 4);
+  assert.equal(await dialog.locator(".period").count(), 3);
+  await click("Manuale");
+  assert.equal(await dialog.locator(".period, .steps").count(), 0);
+  assert.equal(await dialog.locator(".durations button").count(), 5);
+  assert.equal(await last(), undefined);
+  await click("Prossima fascia – 21:00");
+  assert.equal((await last()).duration, "next");
+  assert.equal((await last()).temperature, 19);
+  assert.equal(await dialog.isVisible(), false);
+  assert.match(await page.locator(".when").innerText(), /21:00/);
+  await click("Manuale");
+  assert.equal(await dialog.locator(".durations, .period").count(), 0);
+  await click("Programma");
+  assert.equal((await last()).mode, "program");
 });
 
-test("changing only the duration keeps the latest thermostat temperature", async (t) => {
+test("the duration menu uses the next schedule change and the latest thermostat target", async (t) => {
   const { page, click, last } = await dashboard(t);
   await page.clock.setFixedTime(new Date("2026-01-05T16:00:00Z"));
   await click("Alza");
   await page.locator(".when").click();
-  await click("2 ore");
-  await page.clock.setFixedTime(new Date("2026-01-05T16:05:00Z"));
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  const menu = page.getByRole("menu");
+  assert.match(await menu.innerText(), /21:00/);
   await page.evaluate(() =>
     window.reportTemperature(21.5, "2026-01-05T17:05:00Z"),
   );
-  assert.equal(await page.locator("dialog .temp").innerText(), "21,5°C");
   assert.equal(await page.evaluate(() => window.calls.length), 1);
-  await click("Applica");
+  await menu.getByRole("menuitemradio", { name: /2 ore/ }).click();
   assert.equal((await last()).temperature, 21.5);
   assert.equal((await last()).duration, "2");
+  assert.equal(await menu.isVisible(), false);
+  assert.match(await page.locator(".when").innerText(), /19:00/);
 });
 
-test("a thermostat update preserves a temperature edited in the open dialog", async (t) => {
-  const { page, click, last } = await dashboard(t);
-  await click("Alza");
-  const until = page.locator(".when");
-  await until.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Alza" }).click();
-  await page.evaluate(() => window.reportTemperature(21.5));
-  assert.equal(await page.locator("dialog .temp").innerText(), "20,0°C");
-  await click("Applica");
-  assert.equal((await last()).temperature, 20);
-  assert.equal((await last()).duration, "adjust");
-
-  await until.click();
-  await page.evaluate(() => window.reportTemperature(22));
-  assert.equal(await page.locator("dialog .temp").innerText(), "22,0°C");
+test("without another period the menu skips Next and supports indefinite holds", async (t) => {
+  const { page, click, last } = await dashboard(t, {
+    nextChange: null,
+    language: "en",
+  });
+  await page.clock.setFixedTime(new Date("2026-01-05T16:00:00Z"));
+  await click("Schedule");
+  await click("Manual");
+  assert(await page.getByRole("button", { name: "Next period" }).isDisabled());
+  await click("1 hour");
+  await page.locator(".when").click();
+  assert(
+    await page.getByRole("menuitemradio", { name: "Next period" }).isDisabled(),
+  );
+  await page
+    .locator('[role="menuitemradio"][aria-checked="true"]:focus')
+    .waitFor();
+  await page.keyboard.press("End");
+  assert.equal(
+    await page.locator('[role="menuitemradio"]:focus span').innerText(),
+    "Until resumed",
+  );
+  await page.keyboard.press("Enter");
+  assert.equal((await last()).duration, "hold");
+  assert.match(await page.locator(".when").innerText(), /Until resumed/);
 });
 
-test("the manual preview can cross midnight without changing the saved hold", async (t) => {
+test("duration previews cross midnight and Escape leaves the hold unchanged", async (t) => {
   const { page, click } = await dashboard(t);
   await page.clock.setFixedTime(new Date("2026-01-05T21:55:00Z"));
   await click("Alza");
   await page.clock.setFixedTime(new Date("2026-01-05T22:05:00Z"));
   const until = page.locator(".when");
   await until.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Alza" }).click();
-  assert.equal(
-    await page.locator('.opt[aria-pressed="true"]').innerText(),
-    "Fino a domani 00:05",
-  );
-  await click("Annulla");
+  const menu = page.getByRole("menu");
+  assert.match(await menu.innerText(), /Domani 00:05/);
+  await page.keyboard.press("Escape");
+  assert.equal(await menu.isVisible(), false);
   assert.match(await until.innerText(), /23:55/);
   assert.equal(await page.evaluate(() => window.calls.length), 1);
 });
+
+for (const width of [320, 480, 1024]) {
+  test(`all modes keep the card height and allow schedule edits at ${width}px`, async (t) => {
+    const { page, click, last } = await dashboard(t, { width });
+    const card = page.locator("ha-card");
+    const { height } = await card.boundingBox();
+    await click("Alza");
+    for (const mode of ["Manuale", "Assente", "Off"]) {
+      if (mode !== "Manuale") {
+        await card.locator(".mode").click();
+        await click(mode);
+      }
+      assert.equal((await card.boundingBox()).height, height);
+      assert(await card.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      await card.locator(".chartbtn").click({ position: { x: 12, y: 12 } });
+      const dialog = page.getByRole("dialog");
+      assert.equal(await dialog.locator(".period").count(), 3);
+      assert.equal(await dialog.locator(".modepick").count(), 0);
+      assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      await click("Temperature");
+      assert.equal(await dialog.locator(".pref").count(), 3);
+      await click("Indietro");
+      await click("Modifica programma");
+      await click("Lunedì");
+      await click("Aggiungi fascia");
+      await click("Salva giornata");
+      assert.equal((await last()).service, "set_program");
+      assert.equal(Object.keys((await last()).week[0]).length, 4);
+      assert.equal((await card.locator(".mode").innerText()).trim(), mode);
+    }
+    assert.equal(
+      await page.evaluate(
+        () => window.calls.filter((c) => c.service === "set_mode").length,
+      ),
+      3,
+    );
+  });
+}
 
 for (const delayCall of [1, 2]) {
   const action = delayCall === 1 ? "starting" : "renewing";
@@ -293,20 +334,31 @@ test("Away and Off have no temperature buttons and can be resumed", async (t) =>
   }
 });
 
+test("back from a day discards edits in the week view as well", async (t) => {
+  const { page, click, button, last } = await dashboard(t);
+  await page.locator(".chartbtn").click();
+  await click("Modifica programma");
+  await click("Lunedì");
+  await click("Aggiungi fascia");
+  assert.equal(await page.locator(".slots .line").count(), 4);
+  await click("Indietro");
+  assert.equal(await button("Lunedì").locator(".strip span").count(), 3);
+  await click("Lunedì");
+  assert.equal(await page.locator(".slots .line").count(), 3);
+  assert.equal(await last(), undefined);
+});
+
 test("editing Monday and copying to Tuesday leaves Wednesday alone", async (t) => {
   const { page, click, last } = await dashboard(t);
   await page.locator(".chartbtn").click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Programma" })
-    .click();
+  await click("Modifica programma");
+  assert.equal(await page.locator("dialog .needle").count(), 1);
   await click("Lunedì");
   await page.locator('select[aria-label="Livello"]').nth(1).selectOption("off");
   await click("Copia in…");
   await page.locator("label").filter({ hasText: "Martedì" }).click();
-  await click("Copia");
   assert.equal(await last(), undefined);
-  await click("Salva");
+  await click("Salva e copia");
   const { week } = await last();
   assert.equal(week[0]["07:00"], "off");
   assert.deepEqual(week[0], week[1]);
@@ -345,8 +397,9 @@ for (const [step, low, high, buttonName, expected] of [
         .getByRole("button", { name: buttonName });
       await control.click();
       if (high === 21.1) assert(await control.isDisabled());
-      await click("Salva");
+      await click("Salva temperature");
       assert.equal((await last()).service, "set_program");
+      assert.deepEqual(Object.keys((await last()).levels), ["t1", "t2", "t3"]);
       assert.equal((await last()).levels.t3, expected);
     },
   );

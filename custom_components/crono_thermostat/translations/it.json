@@ -23,13 +23,15 @@
         "title": "Controllo di {zone}",
         "description": "Verifica prima le temperature e il programma nella card. Attivando il controllo, Crono applica subito il programma e può accendere o spegnere la zona. Disattivandolo, lascia l’ultima impostazione sul termostato.",
         "data": {
-          "control": "Attiva il controllo del termostato"
+          "control": "Attiva il controllo del termostato",
+          "away": "Temperatura in modalità Assente"
         }
       }
     },
     "error": {
       "unsupported": "Seleziona un termostato registrato e disponibile in °C, con temperatura regolabile, riscaldamento e spegnimento.",
-      "limits": "Correggi le temperature nella card in base ai limiti del termostato."
+      "limits": "Correggi le temperature nella card in base ai limiti del termostato.",
+      "invalid_away": "Scegli una temperatura compatibile con i limiti e il passo del termostato."
     }
   },
   "services": {

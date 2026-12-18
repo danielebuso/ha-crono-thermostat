@@ -24,25 +24,28 @@
 
 <picture>
   <source media="(max-width: 600px)" srcset="media/boost-mobile-it.gif">
-  <img src="media/boost-it.gif" alt="Due tocchi portano il soggiorno da 19 a 20 °C fino alle 17:05. Riprendi ripristina il programma. La camera resta a 17 °C.">
+  <img src="media/boost-it.gif" alt="Due tocchi portano il soggiorno da 19 a 20 °C. Un tocco sulla freccia ripristina il programma. La camera resta a 17 °C.">
 </picture>
 
-Nell’esempio, due tocchi su **+** portano la temperatura impostata in soggiorno da 19 a 20 °C fino alle 17:05. La camera resta a 17 °C.
+Due tocchi su **+** portano la temperatura impostata in soggiorno da 19 a 20 °C. La camera resta a 17 °C.
 
-In **Programma**, tocca **+** o **−** per cambiare la temperatura per un’ora. A ogni modifica il timer riparte. Tocca **Fino alle…** per scegliere una durata o **Riprendi** per tornare al programma.
+In **Programma**, tocca **+** o **−** per cambiare la temperatura per un’ora. A ogni modifica il timer riparte. Tocca **Fino alle…** per scegliere una durata o la freccia accanto all’orario per riprendere il programma.
 
 ## Programma settimanale
 
-Tocca il grafico per vedere le fasce di oggi. In **Temperature** scegli i valori di **Notte**, **Giorno** e **Comfort** per la stanza. Se porti **Comfort** da 20,5 a 21 °C, tutte le fasce arancioni della stanza passano a 21 °C.
+Tocca il grafico per vedere le fasce di oggi. Puoi modificare la settimana e le temperature anche quando il programma è sospeso. In **Temperature** scegli i valori di **Notte**, **Giorno** e **Comfort** per la stanza. Se porti **Comfort** da 20,5 a 21 °C, tutte le fasce arancioni della stanza passano a 21 °C.
 
 <picture>
   <source media="(max-width: 600px)" srcset="media/week-it.png">
   <img src="media/schedule-it.png" alt="Tema scuro con la fascia attiva, il programma della settimana e le temperature della zona.">
 </picture>
 
-In **Programma** scegli un giorno. La prima fascia inizia a mezzanotte. Puoi aggiungere fasce a intervalli di mezz’ora e assegnare a ciascuna una temperatura oppure **Off**. Per ripetere gli stessi orari dal lunedì al venerdì, imposta il lunedì e usa **Copia in…** per gli altri quattro giorni. Tocca **Fine**, poi **Salva**.
+In **Programma** scegli un giorno. La prima fascia inizia a mezzanotte. Aggiungi le altre fasce a intervalli di mezz’ora e assegna a ciascuna una temperatura oppure **Off**. Tocca **Salva giornata**. Per ripetere gli stessi orari dal lunedì al venerdì, imposta il lunedì, tocca **Copia in…**, seleziona gli altri quattro giorni e tocca **Salva e copia**.
 
-Per sospendere il programma, scegli **Assente** o **Off** dal menu. **Assente** mantiene il valore scelto in **Temperature**. **Off** spegne il riscaldamento. Tocca **Riprendi** per tornare al programma. La protezione antigelo dipende dall’impianto.
+Per sospendere il programma tocca la modalità sotto la temperatura impostata e scegli **Assente** o **Off**. Per tornare al programma tocca **Riprendi**.
+
+- **Assente** mantiene 16 °C nelle nuove zone, entro i limiti del termostato. Le zone esistenti conservano la temperatura salvata. Per cambiarla, apri **Impostazioni → Dispositivi e servizi → Crono Thermostat** e tocca l’ingranaggio accanto alla zona.
+- **Off** spegne il riscaldamento. La protezione antigelo dipende dall’impianto.
 
 Il programma segue il fuso orario di Home Assistant e funziona anche a plancia chiusa. Crono imposta la temperatura e, quando serve, cambia la modalità del termostato tra `heat` e `off`. È il termostato a decidere quando scaldare. Se lo segnala, la scheda mostra **In funzione** o **In attesa**.
 
@@ -87,11 +90,11 @@ Per aggiornare Crono, sostituisci la cartella dell’integrazione. Riavvia Home 
 
 ## Modifiche manuali
 
-Dal menu delle modalità, **Manuale** mantiene per un’ora la temperatura indicata. Puoi attivarlo anche da **Programma** regolando la temperatura sul termostato a parete, sulla sua scheda in Home Assistant o sulla scheda di Crono.
+**Per una modifica veloce**, mentre sei in **Programma** regola la temperatura sul termostato, sulla sua scheda in Home Assistant o sulla scheda di Crono. Il programma riprende un’ora dopo l’ultima modifica. Se alzi la temperatura alle 17:00 e la abbassi alle 17:55, il programma riprende alle 18:55.
 
-Di norma, Crono riprende il programma un’ora dopo l’ultima modifica. Se alzi la temperatura alle 17:00 e la abbassi alle 17:55, il programma riprende alle 18:55.
+**Per scegliere la durata**, tocca la modalità sotto la temperatura impostata, poi **Manuale**. Scegli **Prossima fascia**, **Senza scadenza**, **1 ora**, **2 ore** o **4 ore**. Il Manuale parte appena tocchi la durata. Da quel momento puoi regolare la temperatura senza spostare la scadenza, anche se hai scelto **1 ora**.
 
-Per fissare l’orario di fine, tocca **Fino alle…** e scegli **1 ora**, **2 ore** o **4 ore**. Il timer parte quando tocchi **Applica**. Le regolazioni successive lasciano invariata la scadenza, anche se hai scelto **1 ora**. Crono rispetta anche le opzioni **Fino alla prossima fascia** e **Fino alla riattivazione**.
+Durante il Manuale, tocca **Fino alle…** per vedere a che ora termina ciascuna opzione e scegliere una nuova durata.
 
 Perché Crono riconosca la modifica, il termostato deve essere in modalità riscaldamento e comunicare prima la temperatura impostata da Crono e poi il nuovo valore.
 
@@ -111,9 +114,9 @@ Se disattivi il controllo, la zona torna in **Anteprima** e il termostato mantie
 
 ## Automazioni
 
-Ogni zona ha un sensore con gli attributi `control`, `mode`, `target` e `until`. Nel campo `climate` di entrambe le azioni indica l’entità `climate` del termostato.
+Ogni zona ha un sensore con gli attributi `control`, `mode`, `target` e `until`. L’attributo `next_change` indica il prossimo cambio di fascia anche in Manuale. Nel campo `climate` di entrambe le azioni indica l’entità `climate` del termostato.
 
-- `crono_thermostat.set_program` salva il programma settimanale, le temperature o entrambi.
+- `crono_thermostat.set_program` salva il programma settimanale, le temperature o entrambi. In `levels` indica `t1`, `t2` e `t3`. Aggiungi `away` solo se vuoi modificare anche la temperatura di Assente.
 - `crono_thermostat.set_mode` cambia modalità. Per avviare il timer di un’ora, indica `mode: manual`, `duration: auto` e la temperatura desiderata in `temperature`. Se il Manuale è già attivo, usa `duration: adjust` per regolare la temperatura come sulla scheda o `duration: keep` per lasciare invariata la scadenza.
 
 ## Rimozione e assistenza

@@ -48,11 +48,11 @@ class ScheduleTest(unittest.TestCase):
     def test_constant_off(self):
         self.assertEqual(
             decision(every_day({"00:00": "off"}), DEFAULT_LEVELS, None, NOW),
-            ("program", "off", None, None),
+            ("program", "off", None, None, None),
         )
 
     def test_away_and_persistent_off(self):
-        for mode, target in [("off", None), ("away", 12)]:
+        for mode, target in [("off", None), ("away", 16)]:
             result = decision(DEFAULT_WEEK, DEFAULT_LEVELS, {"mode": mode}, NOW)
             self.assertEqual((result[0], result[2]), (mode, target))
 
@@ -65,8 +65,16 @@ class ScheduleTest(unittest.TestCase):
         before = decision(
             DEFAULT_WEEK, DEFAULT_LEVELS, override, NOW - timedelta(seconds=1)
         )
-        self.assertEqual(before, ("manual", "t3", 21, NOW.astimezone(UTC)))
+        self.assertEqual(
+            before, ("manual", "t3", 21, NOW.astimezone(UTC), NOW.astimezone(UTC))
+        )
         self.assertEqual(decision(DEFAULT_WEEK, DEFAULT_LEVELS, override, NOW)[2], 21)
+
+    def test_schedule_change_is_independent_of_an_earlier_hold_deadline(self):
+        hold = manual_override(DEFAULT_WEEK, NOW, 20, "1")
+        _, _, _, wake, boundary = decision(DEFAULT_WEEK, DEFAULT_LEVELS, hold, NOW)
+        self.assertEqual(wake, NOW.astimezone(UTC) + timedelta(hours=1))
+        self.assertEqual(boundary, NOW.replace(hour=17, minute=30).astimezone(UTC))
 
     def test_default_hold_runs_for_an_hour_from_the_last_change(self):
         start = NOW.replace(hour=17, minute=0)
@@ -183,7 +191,7 @@ class ScheduleTest(unittest.TestCase):
     def test_limits_are_relative_to_minimum(self):
         bounds = (15.2, 20.1, 0.5)
         levels = initial_levels(DEFAULT_LEVELS, bounds)
-        self.assertEqual(levels, {"t1": 17.2, "t2": 19.2, "t3": 19.7, "away": 15.2})
+        self.assertEqual(levels, {"t1": 17.2, "t2": 19.2, "t3": 19.7, "away": 16.2})
         self.assertTrue(all(valid_temperature(t, bounds) for t in levels.values()))
         self.assertFalse(valid_temperature(20.1, bounds))
         self.assertFalse(valid_temperature(21.5, (5, 30, 1)))

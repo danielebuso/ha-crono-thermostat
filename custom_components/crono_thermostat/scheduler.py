@@ -98,7 +98,7 @@ def manual_override(week, local, temperature, duration, current=None):
 
 
 def decision(week, levels, override, local):
-    """Return mode, active preset, requested target and next wake-up."""
+    """Return mode, preset, target, next wake-up and next scheduled change."""
     preset = preset_at(week, local)
     boundary = next_change(week, local)
     now = local.astimezone(UTC)
@@ -113,5 +113,5 @@ def decision(week, levels, override, local):
                 else override.get("temperature")
             )
             wake = min(boundary, until) if boundary and until else boundary or until
-            return override["mode"], preset, target, wake
-    return "program", preset, levels.get(preset), boundary
+            return override["mode"], preset, target, wake, boundary
+    return "program", preset, levels.get(preset), boundary, boundary

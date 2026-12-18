@@ -28,25 +28,28 @@
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/boost-mobile.gif">
-  <img src="docs/media/boost.gif" alt="Two taps raise the living room from 19 to 20 °C until 17:05. Resume restores the schedule. The bedroom stays at 17 °C.">
+  <img src="docs/media/boost.gif" alt="Two taps raise the living room target from 19 to 20 °C. Tapping the arrow resumes the schedule. The bedroom stays at 17 °C.">
 </picture>
 
-In the example above, two taps on **+** raise the living room thermostat from 19 to 20 °C until 17:05. The bedroom stays at 17 °C.
+Two taps on **+** raise the living room target from 19 to 20 °C. The bedroom stays at 17 °C.
 
-In **Schedule** mode, tap **+** or **−** to change the temperature for one hour. Each adjustment restarts the hour. Tap **Until…** to choose a duration, or **Resume** to return to the schedule.
+In **Schedule** mode, tap **+** or **−** to change the temperature for one hour. Each adjustment restarts the hour. Tap **Until…** to choose a different duration or the arrow beside it to resume the schedule.
 
 ## Weekly schedule
 
-Tap the chart to see today’s schedule. Under **Temperatures**, set **Night**, **Day** and **Comfort** for the room. If you change **Comfort** from 20.5 to 21 °C, the new temperature applies to every orange block in that room.
+Tap the chart in any mode to see today’s schedule. You can edit the week and temperatures while the schedule is paused. Under **Temperatures**, set **Night**, **Day** and **Comfort** for the room. If you change **Comfort** from 20.5 to 21 °C, the new temperature applies to every orange block in that room.
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/week.png">
-  <img src="docs/media/schedule.png" alt="Dark theme showing the current period, seven daily schedules and the Night, Day, Comfort and Away temperatures.">
+  <img src="docs/media/schedule.png" alt="Today’s heating periods, the weekly schedule and the Night, Day and Comfort temperatures.">
 </picture>
 
-Under **Schedule**, pick a day. The first period starts at midnight. You can add periods in 30-minute steps and assign a temperature or **Off** to each one. For the same hours Monday through Friday, set up Monday and use **Copy to…** to select the other four days. Tap **Done**, then **Save**.
+Under **Schedule**, pick a day. The first period starts at midnight. Add periods in 30-minute steps and assign a temperature or **Off** to each one. Tap **Save day**. To use the same hours Monday through Friday, set up Monday, tap **Copy to…**, select the other four days and tap **Save and copy**.
 
-To pause the schedule, choose **Away** or **Off** from the mode menu. **Away** uses the temperature you set under **Temperatures**. **Off** switches heating off. Tap **Resume** to return to the schedule. Frost protection depends on your heating system.
+To pause the schedule, tap the mode below the target temperature and choose **Away** or **Off**. Tap **Resume** to return to the schedule.
+
+- **Away** holds 16 °C in new zones, adjusted to the thermostat’s limits. Existing zones keep their saved temperature. To change it, go to **Settings → Devices & services → Crono Thermostat** and tap the gear next to the zone.
+- **Off** switches heating off. Frost protection depends on your heating system.
 
 Home Assistant runs the schedule in its own time zone, even when the dashboard is closed. Crono sets the target temperature and switches the thermostat between `heat` and `off` as needed. The thermostat decides when to heat. If it reports its activity, the card shows **Heating** or **Idle**.
 
@@ -84,11 +87,11 @@ For an update, replace the integration directory. Restart Home Assistant and rel
 
 ## Manual changes
 
-Choose **Manual** from the mode menu to hold the displayed temperature for an hour. You can also start a hold from **Schedule** by changing the target on the thermostat, its Home Assistant card or the Crono card.
+**For a quick adjustment**, change the target in **Schedule** mode on the thermostat, its Home Assistant card or the Crono card. Crono resumes the schedule one hour after the last adjustment. If you raise the temperature at 17:00 and lower it at 17:55, the schedule resumes at 18:55.
 
-By default, the schedule resumes one hour after your last adjustment. If you turn the temperature up at 17:00 and lower it at 17:55, Crono resumes the schedule at 18:55.
+**To choose when the hold ends**, tap the mode below the target, then **Manual**. Choose **Next period**, **Until resumed**, **1 hour**, **2 hours** or **4 hours**. The hold starts as soon as you tap a duration. You can then change the temperature without moving the deadline, even if you chose **1 hour**.
 
-To set a fixed end time, tap **Until…** and choose **1 hour**, **2 hours** or **4 hours**. The timer starts when you tap **Apply**. Further adjustments keep that deadline, even if you chose **1 hour**. They also respect **Until next change** and **Until resumed**.
+During a hold, tap **Until…** to see the end times and pick a new duration.
 
 The thermostat needs to be in heating mode and report Crono’s previous target before it reports the new setting.
 
@@ -109,9 +112,9 @@ If you disable control, the zone returns to **Preview** and the thermostat keeps
 <!-- ha-marketplace:exclude-start -->
 ## Automations
 
-Each zone has a sensor with the attributes `control`, `mode`, `target` and `until`. Pass the thermostat’s original `climate` entity in the `climate` field of either action.
+Each zone has a sensor with the attributes `control`, `mode`, `target` and `until`. The `next_change` attribute gives the next scheduled change, even during a hold. Pass the thermostat’s original `climate` entity in the `climate` field of either action.
 
-- `crono_thermostat.set_program` saves the weekly schedule, the temperature presets or both.
+- `crono_thermostat.set_program` saves the weekly schedule, the temperature presets or both. Pass `t1`, `t2` and `t3` in `levels`. Include `away` only if you also want to change the Away temperature.
 - `crono_thermostat.set_mode` changes the mode. With `mode: manual` and a `temperature`, use `duration: auto` to start the default one-hour hold. Use `duration: adjust` to change the target using the same rules as the card, or `duration: keep` to leave the deadline unchanged. Both `adjust` and `keep` require an active hold.
 
 ## Removal and support

@@ -229,6 +229,9 @@ class Zone(DataUpdateCoordinator):
             raise ServiceValidationError("Thermostat unavailable")
         if week is not None and not valid_week(week):
             raise ServiceValidationError("Invalid week")
+        # A card editing T1–T3 must not overwrite a newer Away setting.
+        if levels is not None and set(levels) == {"t1", "t2", "t3"}:
+            levels = {**levels, "away": self.entry.data["levels"]["away"]}
         if levels is not None and (
             set(levels) != {"t1", "t2", "t3", "away"}
             or not all(valid_temperature(t, limits(state)) for t in levels.values())
@@ -261,7 +264,7 @@ class Zone(DataUpdateCoordinator):
             self._cancel_timers()
             data = self.entry.data
             override = data.get("override")
-            mode, preset, target, wake = decision(
+            mode, preset, target, wake, boundary = decision(
                 data["week"], data["levels"], override, dt_util.now()
             )
             if mode == "program" and override:
@@ -286,6 +289,7 @@ class Zone(DataUpdateCoordinator):
                     "preset": preset,
                     "target": target,
                     "until": (override or {}).get("until"),
+                    "next_change": boundary.isoformat() if boundary else None,
                     "duration": (override or {}).get("duration"),
                     "week": data["week"],
                     "levels": data["levels"],
