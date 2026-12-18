@@ -4,10 +4,11 @@ import asyncio
 import logging
 
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
-from homeassistant.core import callback
+from homeassistant.core import Context, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
+    async_call_later,
     async_track_entity_registry_updated_event,
     async_track_point_in_utc_time,
     async_track_state_change_event,
@@ -21,11 +22,13 @@ from .scheduler import (
     decision,
     manual_override,
     next_change,
+    preset_at,
     valid_temperature,
     valid_week,
 )
 
 _LOGGER = logging.getLogger(__name__)
+_TARGET_WAIT_SECONDS = 5
 
 
 class Zone(DataUpdateCoordinator):
@@ -34,6 +37,8 @@ class Zone(DataUpdateCoordinator):
         self.source = source
         self.entry = entry
         self._timer = None
+        self._target_timeout = None
+        self._power_command = None
         self._lock = asyncio.Lock()
         self._closed = False
         self._ready = False
@@ -57,9 +62,15 @@ class Zone(DataUpdateCoordinator):
     @callback
     def close(self):
         self._closed = True
+        self._cancel_timers()
+
+    def _cancel_timers(self):
         if self._timer:
             self._timer()
             self._timer = None
+        if self._target_timeout:
+            self._target_timeout()
+            self._target_timeout = None
 
     @callback
     def renamed(self, event):
@@ -82,21 +93,32 @@ class Zone(DataUpdateCoordinator):
             await self.refresh_zone()
             return
 
-        if self._lock.locked() or not self.entry.options["control"]:
+        if (
+            self._lock.locked()
+            or not self.entry.options["control"]
+            or self.data["mode"] == "away"
+        ):
+            return
+
+        if old.state != new.state:
+            await self._power_changed(old, new)
+            return
+
+        if new.state != "heat" or self.source_state() is not new:
+            return
+        if self._target_timeout:
+            await self._turned_on(new)
             return
         mode = self.data["mode"]
-        if mode not in ("program", "manual"):
+        if self.data["target"] is None:
             return
 
         # Only accept a change from our last confirmed target, never a command echo.
         target = new.attributes.get("temperature")
         if (
-            new.state != "heat"
-            or old.state != "heat"
-            or old.attributes.get("temperature") != self.data["target"]
+            old.attributes.get("temperature") != self.data["target"]
             or target == self.data["target"]
             or not valid_temperature(target, limits(new))
-            or self.source_state() is not new
         ):
             return
         try:
@@ -112,6 +134,54 @@ class Zone(DataUpdateCoordinator):
             return
         self.save(override=override)
         await self.refresh_zone(apply=False)
+
+    async def _power_changed(self, old, new):
+        if {old.state, new.state} != {"heat", "off"}:
+            return
+        # A newer reading may belong to the same power change.
+        current = self.source_state()
+        if (
+            not current
+            or current.state != new.state
+            or current.last_changed != new.last_changed
+        ):
+            return
+
+        expected = "off" if self.data["target"] is None else "heat"
+        if new.state == expected:
+            if self._target_timeout:
+                await self.refresh_zone(apply=False)
+            return
+        if self._power_command == (new.state, new.context.id):
+            # The command was superseded before its confirmation arrived.
+            await self.refresh_zone()
+        elif new.state == "off":
+            self.save(override={"mode": "off"})
+            await self.refresh_zone(apply=False)
+        else:
+            await self._turned_on(current)
+
+    async def _turned_on(self, state):
+        week = self.entry.data["week"]
+        now = dt_util.now()
+        if preset_at(week, now) != "off":
+            await self.set_mode("program")
+            return
+
+        target = state.attributes.get("temperature")
+        if valid_temperature(target, limits(state)):
+            self.save(override=manual_override(week, now, target, "auto"))
+            await self.refresh_zone(apply=False)
+        elif not self._target_timeout:
+            # Some thermostats report power and target separately. Don't leave
+            # heating on indefinitely without a usable setpoint.
+            self._target_timeout = async_call_later(
+                self.hass, _TARGET_WAIT_SECONDS, self._target_missing
+            )
+
+    async def _target_missing(self, now):
+        if self._target_timeout:
+            await self.refresh_zone()
 
     async def due(self, now):
         self._timer = None
@@ -188,9 +258,7 @@ class Zone(DataUpdateCoordinator):
         async with self._lock:
             if self._closed:
                 return
-            if self._timer:
-                self._timer()
-                self._timer = None
+            self._cancel_timers()
             data = self.entry.data
             override = data.get("override")
             mode, preset, target, wake = decision(
@@ -233,11 +301,14 @@ class Zone(DataUpdateCoordinator):
             raise ServiceValidationError("Target outside the thermostat limits")
         mode = "off" if target is None else "heat"
         if state.state != mode:
+            context = Context()
+            self._power_command = (mode, context.id)
             await self.hass.services.async_call(
                 "climate",
                 "set_hvac_mode",
                 {"entity_id": self.source, "hvac_mode": mode},
                 blocking=True,
+                context=context,
             )
         if target is not None and (
             state.state != mode or state.attributes.get("temperature") != target

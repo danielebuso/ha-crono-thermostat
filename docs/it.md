@@ -95,6 +95,14 @@ Per fissare l’orario di fine, tocca **Fino alle…** e scegli **1 ora**, **2 o
 
 Perché Crono riconosca la modifica, il termostato deve essere in modalità riscaldamento e comunicare prima la temperatura impostata da Crono e poi il nuovo valore.
 
+## Spegnere e riaccendere il termostato
+
+Se spegni il termostato mentre Crono è in **Programma** o in **Manuale**, Crono passa a **Off** e annulla l’eventuale modifica manuale. Il riscaldamento resta spento anche al cambio di fascia e dopo un riavvio. Una fascia **Off** programmata termina invece all’ora prevista.
+
+Quando riaccendi il termostato, Crono riprende la fascia in corso. Se la fascia è **Off**, Crono passa in **Manuale** per un’ora alla temperatura impostata sul termostato. Se entro cinque secondi il termostato non comunica un valore valido, Crono gli invia di nuovo il comando di spegnimento.
+
+Queste regole valgono anche quando è un’automazione ad accendere o spegnere il termostato. In **Anteprima** e in **Assente** la modalità resta invariata.
+
 ## Riavvio e disattivazione
 
 Quando Home Assistant è spento, i cambi di fascia non arrivano al termostato. Al riavvio Crono ripristina la modalità attiva. Se nel frattempo è scaduta la modifica manuale, applica la fascia in corso.

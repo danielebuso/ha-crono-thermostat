@@ -46,7 +46,7 @@ Tap the chart to see today’s schedule. Under **Temperatures**, set **Night**, 
 
 Under **Schedule**, pick a day. The first period starts at midnight. You can add periods in 30-minute steps and assign a temperature or **Off** to each one. For the same hours Monday through Friday, set up Monday and use **Copy to…** to select the other four days. Tap **Done**, then **Save**.
 
-To pause the schedule, choose **Away** or **Off** from the mode menu. **Away** uses the temperature you set under **Temperatures**. **Off** switches heating off. Both stay in effect until you tap **Resume**. Frost protection depends on your heating system.
+To pause the schedule, choose **Away** or **Off** from the mode menu. **Away** uses the temperature you set under **Temperatures**. **Off** switches heating off. Tap **Resume** to return to the schedule. Frost protection depends on your heating system.
 
 Home Assistant runs the schedule in its own time zone, even when the dashboard is closed. Crono sets the target temperature and switches the thermostat between `heat` and `off` as needed. The thermostat decides when to heat. If it reports its activity, the card shows **Heating** or **Idle**.
 
@@ -91,6 +91,14 @@ By default, the schedule resumes one hour after your last adjustment. If you tur
 To set a fixed end time, tap **Until…** and choose **1 hour**, **2 hours** or **4 hours**. The timer starts when you tap **Apply**. Further adjustments keep that deadline, even if you chose **1 hour**. They also respect **Until next change** and **Until resumed**.
 
 The thermostat needs to be in heating mode and report Crono’s previous target before it reports the new setting.
+
+## Turning the thermostat off and on
+
+If you turn the thermostat off during **Schedule** or **Manual**, Crono switches to **Off** and cancels any manual hold. Heating stays off through schedule changes and restarts. A scheduled **Off** period still ends on time.
+
+Turn the thermostat back on to resume the current schedule. During a scheduled **Off** period, Crono starts a one-hour manual hold at the thermostat’s target temperature. If the thermostat doesn’t report a valid target within five seconds, Crono asks it to switch off again.
+
+These rules also apply when an automation switches the thermostat off or on. They don’t apply in **Preview** or **Away**.
 
 ## Restarting Home Assistant or disabling control
 
