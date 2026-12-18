@@ -14,6 +14,7 @@ after(async () => {
 async function dashboard(t, options = {}) {
   const page = await browser.newPage({
     offline: true,
+    hasTouch: options.hasTouch ?? false,
     viewport: { width: options.width ?? 390, height: 820 },
   });
   const errors = [];
@@ -246,6 +247,33 @@ test("duration previews cross midnight and Escape leaves the hold unchanged", as
   assert.equal(await menu.isVisible(), false);
   assert.match(await until.innerText(), /23:55/);
   assert.equal(await page.evaluate(() => window.calls.length), 1);
+});
+
+test("the temperature buttons respond at both edges of the control", async (t) => {
+  const { page, last } = await dashboard(t, { hasTouch: true });
+  const control = page.locator(".meter .steps");
+  const { width, height } = await control.boundingBox();
+  assert.equal(height, 52);
+  for (const y of [2, height - 2]) {
+    await control.tap({ position: { x: width - 24, y } });
+    assert.equal((await last()).temperature, 19.5);
+    await control.tap({ position: { x: 24, y } });
+    assert.equal((await last()).temperature, 19);
+  }
+});
+
+test("the compact chart keeps three distinct levels below the mode selector", async (t) => {
+  const { page } = await dashboard(t);
+  const heights = await page
+    .locator(".bars .bar")
+    .evaluateAll((bars) =>
+      [...new Set(bars.map((bar) => bar.offsetHeight))].sort((a, b) => a - b),
+    );
+  assert.deepEqual(heights, [19, 38, 57]);
+  const mode = await page.locator("ha-card .mode").boundingBox();
+  const chart = await page.locator(".chartbtn").boundingBox();
+  assert.equal(chart.height, 93);
+  assert(chart.y >= mode.y + mode.height);
 });
 
 for (const width of [320, 480, 1024]) {
