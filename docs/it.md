@@ -88,6 +88,12 @@ Per aggiornare Crono, sostituisci la cartella dell’integrazione. Riavvia Home 
 
 </details>
 
+## Kiosk Satellite
+
+Sul tablet a parete, installa la [card di Crono per Kiosk Satellite](https://github.com/danielebuso/kiosk-satellite-crono-thermostat/blob/main/docs/it.md#installazione) e seleziona il sensore di zona di Crono per ogni stanza. Puoi regolare la temperatura e cambiare modalità dal tablet. Per modificare la settimana o le temperature delle fasce, tocca **Programma e temperature** per aprire Home Assistant.
+
+![Sei stanze simulate su una plancia nativa di Kiosk Satellite](media/kiosk.png)
+
 ## Modifiche manuali
 
 **Per una modifica veloce**, mentre sei in **Programma** regola la temperatura sul termostato, sulla sua scheda in Home Assistant o sulla scheda di Crono. Il programma riprende un’ora dopo l’ultima modifica. Se alzi la temperatura alle 17:00 e la abbassi alle 17:55, il programma riprende alle 18:55.

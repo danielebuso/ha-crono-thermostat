@@ -85,6 +85,12 @@ For an update, replace the integration directory. Restart Home Assistant and rel
 
 **Crono applies the current period immediately.** This can turn heating on or off. Repeat these steps for each room.
 
+## Kiosk Satellite
+
+On a wall tablet, install the [Crono Thermostat Card for Kiosk Satellite](https://github.com/danielebuso/kiosk-satellite-crono-thermostat#installation) and select the Crono zone sensor for each room. You can adjust the temperature and switch modes on the tablet. To edit the week or presets, tap **Schedule and temperatures** to open Home Assistant.
+
+![Six simulated rooms on a native Kiosk Satellite dashboard](docs/media/kiosk.png)
+
 ## Manual changes
 
 **For a quick adjustment**, change the target in **Schedule** mode on the thermostat, its Home Assistant card or the Crono card. Crono resumes the schedule one hour after the last adjustment. If you raise the temperature at 17:00 and lower it at 17:55, the schedule resumes at 18:55.
